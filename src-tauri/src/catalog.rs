@@ -80,7 +80,8 @@ fn default_uninstall_switch() -> Vec<String> {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct AddOn {
-    /// Shown only when one of the computer's graphics adapters is made by this maker: its PCI vendor number, four hex digits ("10DE").
+    /// Shown only when one of the computer's graphics adapters has this PCI vendor number (four hex digits, "10DE"): the graphics cards the
+    /// add-on is built for.
     pub requires_gpu_vendor: String,
     /// Its folder under %ProgramData% ("GPU Voice Pack"), whose version.json says which release is installed.
     pub program_data_folder: String,
@@ -547,7 +548,7 @@ pub mod tests {
         assert!(spoil(&|a| a.add_on = None));
         assert!(spoil(&|a| a.program_file = "pack.exe".into()));
         assert!(spoil(&|a| a.extras.push(Extra { name: "x".into(), description: String::new(), file_name: "x.zip".into(), url: String::new(), sha256: "ab".repeat(32), size: 1 })));
-        assert!(facts(&|f| f.requires_gpu_vendor = "NVDA".into()));
+        assert!(facts(&|f| f.requires_gpu_vendor = "GPU1".into()));
         assert!(facts(&|f| f.requires_gpu_vendor = "10DE0".into()));
         for folder in ["", "..", "..\\Windows", "a/b", "C:\\x", ".hidden", "trailing.", "trailing "] {
             assert!(facts(&|f| f.program_data_folder = folder.into()), "{folder:?}");

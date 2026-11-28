@@ -373,7 +373,7 @@ pub fn suits_this_computer(app: &App) -> bool {
 /// The version an add-on's version.json (in its folder under %ProgramData%) says is installed. Nothing for an app, or when it is not installed.
 pub fn add_on_version(app: &App) -> Option<String> {
     let folder = system::add_on_folder(&app.add_on.as_ref()?.program_data_folder)?;
-    system::read_version_file(&folder.join("version.json"))
+    system::add_on_version_in(&folder)
 }
 
 /// Where an app or add-on is installed: the folder Windows lists for an app, the add-on's own folder under %ProgramData%.
