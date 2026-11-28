@@ -148,6 +148,8 @@ export function addOnProblem(source) {
   if (!/^[0-9A-Fa-f]{4}$/.test(facts.requiresGpuVendor ?? "")) return "its requiresGpuVendor is not a four-digit PCI vendor number";
   const folder = facts.programDataFolder ?? "";
   if (!/^[A-Za-z0-9 \-_.+()]{1,120}$/.test(folder) || folder.startsWith(".") || /[. ]$/.test(folder)) return "its programDataFolder is not one plain folder name";
+  // A name Windows keeps for a device, with or without an extension (as src-tauri/src/catalog.rs reserved_device_name).
+  if (/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i.test(folder.split(".")[0].trimEnd())) return "its programDataFolder is a name Windows keeps for a device";
   const usedBy = facts.usedBy ?? [];
   if (usedBy.length > 16 || !usedBy.every((u) => u.name?.trim() && u.installedAs?.trim() && /^[A-Za-z0-9 \-_.+()]{1,120}\.exe$/i.test(u.programFile ?? "") && !u.programFile.startsWith("."))) {
     return "its usedBy names an app without a name, installedAs or a plain programFile";

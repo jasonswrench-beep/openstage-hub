@@ -92,6 +92,8 @@ test("an add-on's entry has its own facts and no program, and a wrong fact is ca
   assert.match(spoiled({ programFile: "pack.exe" }), /programFile/);
   assert.match(spoiled({ addOn: { requiresGpuVendor: "GPU1" } }), /requiresGpuVendor/);
   for (const folder of ["", "..\\Windows", "a/b", ".hidden", "trailing."]) assert.match(spoiled({ addOn: { programDataFolder: folder } }), /programDataFolder/, folder);
+  for (const folder of ["CON", "nul", "Aux.txt", "com1", "LPT9.json", "prn .x"]) assert.match(spoiled({ addOn: { programDataFolder: folder } }), /device/, folder);
+  for (const folder of ["CONSOLE", "COM10", "LPT0", "Nullable"]) assert.equal(spoiled({ addOn: { programDataFolder: folder } }), null, folder);
   assert.match(spoiled({ addOn: { usedBy: [{ name: "X", installedAs: "X", programFile: "..\\cmd.exe" }] } }), /usedBy/);
   assert.match(addOnProblem({ ...source, addOn: undefined }), /no addOn/);
   // A new add-on shows in the change table like a new app.
