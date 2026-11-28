@@ -267,12 +267,22 @@ pub fn uninstall(hub: &Hub, app: &App, cancel: &AtomicBool, report: Report) -> R
     let list = system::installed_apps();
     let entry = system::find_installed(&list, &app.installed_as).ok_or(format!("Windows does not list {} as installed.", app.name))?;
     // An add-on's uninstaller runs from its folder under %ProgramData%, where other accounts can add files unless the add-on's installer locked
-    // it. A file put beside the signed uninstaller could run with it, and the signature check would not see it.
-    if app.add_on.is_some() && !hub::install_folder(app, &list).is_some_and(|f| system::kept_to_me_or_system(&f)) {
-        return Err(format!(
-            "{}'s folder can be changed by other accounts on this computer, so its uninstaller was not run, and nothing was removed. Whoever looks after this computer can remove it in Windows' Settings.",
-            app.name
-        ));
+    // it. A file put beside the signed uninstaller could run with it, and the signature check would not see it. The folder Windows lists, which
+    // the uninstaller is taken from, must also be that same folder, so the check is of the place the uninstaller actually runs from.
+    if app.add_on.is_some() {
+        let own = hub::install_folder(app, &list);
+        if !own.as_deref().is_some_and(|own| same_folder(entry.folder().as_deref(), own)) {
+            return Err(format!(
+                "Windows lists {} as installed somewhere other than its own folder, so its uninstaller was not run, and nothing was removed. You can remove it in Windows' Settings.",
+                app.name
+            ));
+        }
+        if !own.is_some_and(|f| system::kept_to_me_or_system(&f)) {
+            return Err(format!(
+                "{}'s folder can be changed by other accounts on this computer, so its uninstaller was not run, and nothing was removed. Whoever looks after this computer can remove it in Windows' Settings.",
+                app.name
+            ));
+        }
     }
     let Some(_turn) = closed_and_my_turn(hub, app, cancel, report) else {
         return Err("Cancelled. Nothing was removed.".into());
@@ -322,6 +332,13 @@ fn listed_uninstaller(entry: &system::Installed) -> Result<PathBuf, String> {
         return Err("The uninstaller Windows lists is not the one in the app's own folder.".into());
     }
     Ok(program)
+}
+
+/// Whether the folder Windows lists is the given folder, once both are resolved the way `listed_uninstaller` resolves them (a folder that is
+/// not there is never the same).
+fn same_folder(listed: Option<&Path>, own: &Path) -> bool {
+    let place = |p: &Path| std::fs::canonicalize(p).ok();
+    listed.and_then(place).is_some_and(|l| place(own).is_some_and(|o| o == l))
 }
 
 /// An app's uninstaller, held open once its signature has been checked, or why it is not trusted.
@@ -404,6 +421,24 @@ mod tests {
             assert!(listed_uninstaller(&entry(String::new(), quoted(other.clone()), home())).is_err(), "{}", other.display());
         }
         assert!(listed_uninstaller(&entry(String::new(), String::new(), home())).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_add_ons_uninstaller_is_run_only_from_its_own_folder() {
+        let dir = folder("hub-same-folder");
+        let own = dir.join("GPU Voice Pack");
+        let elsewhere = dir.join("Elsewhere");
+        std::fs::create_dir_all(&own).unwrap();
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        assert!(same_folder(Some(&own), &own));
+        // Written another way (a trailing backslash, a step out and back in): still the same place.
+        assert!(same_folder(Some(&PathBuf::from(format!("{}\\", own.display()))), &own));
+        assert!(same_folder(Some(&own.join("..").join("GPU Voice Pack")), &own));
+        // A listed location elsewhere, none at all, or one that is not there: not the add-on's own folder.
+        assert!(!same_folder(Some(&elsewhere), &own));
+        assert!(!same_folder(None, &own));
+        assert!(!same_folder(Some(&dir.join("gone")), &dir.join("gone")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
