@@ -221,10 +221,10 @@ pub fn install(hub: &Hub, app: &App, release: &Release, cancel: &AtomicBool, rep
     result
 }
 
-/// Whether an app is installed now: listed by Windows, or for an add-on, with its version file in place.
+/// Whether an app is installed now: listed by Windows or in its usual folder, or for an add-on, with its version file in place.
 fn is_installed(app: &App) -> bool {
     match app.add_on {
-        None => system::find_installed(&system::installed_apps(), &app.installed_as).is_some(),
+        None => system::find_app(&system::installed_apps(), &app.installed_as, &app.program_file).is_some(),
         Some(_) => hub::add_on_version(app).is_some(),
     }
 }
@@ -265,7 +265,12 @@ pub fn download_extra(app: &App, index: usize, cancel: &AtomicBool, report: Repo
 /// Runs the app's own uninstaller (the one Windows lists) without its questions, and waits until Windows no longer lists the app.
 pub fn uninstall(hub: &Hub, app: &App, cancel: &AtomicBool, report: Report) -> Result<(), String> {
     let list = system::installed_apps();
-    let entry = system::find_installed(&list, &app.installed_as).ok_or(format!("Windows does not list {} as installed.", app.name))?;
+    // An add-on is only ever what Windows lists; an app may also be found in its usual folder, with its own uninstaller beside it.
+    let found = match app.add_on {
+        None => system::find_app(&list, &app.installed_as, &app.program_file),
+        Some(_) => system::find_installed(&list, &app.installed_as).cloned(),
+    };
+    let entry = &found.ok_or(format!("Windows does not list {} as installed.", app.name))?;
     // An add-on's uninstaller runs from its folder under %ProgramData%, where other accounts can add files unless the add-on's installer locked
     // it. A file put beside the signed uninstaller could run with it, and the signature check would not see it. The folder Windows lists, which
     // the uninstaller is taken from, must also be that same folder, so the check is of the place the uninstaller actually runs from.
@@ -306,7 +311,11 @@ pub fn uninstall(hub: &Hub, app: &App, cancel: &AtomicBool, report: Report) -> R
     // Most uninstallers copy themselves elsewhere and carry on after the first one ends, so the hub watches Windows' list for up to two minutes.
     let until = Instant::now() + Duration::from_secs(120);
     while Instant::now() < until {
-        if system::find_installed(&system::installed_apps(), &app.installed_as).is_none() {
+        let gone = match app.add_on {
+            None => system::find_app(&system::installed_apps(), &app.installed_as, &app.program_file).is_none(),
+            Some(_) => system::find_installed(&system::installed_apps(), &app.installed_as).is_none(),
+        };
+        if gone {
             let mut saved = hub.saved.lock().unwrap();
             saved.installed.remove(&app.id);
             let _ = saved.save();
