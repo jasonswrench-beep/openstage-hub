@@ -90,7 +90,7 @@ test("an add-on's entry has its own facts and no program, and a wrong fact is ca
   assert.deepEqual(entry.addOn, source.addOn);
   const spoiled = (change) => addOnProblem({ ...source, ...change, addOn: { ...source.addOn, ...(change.addOn ?? {}) } });
   assert.match(spoiled({ programFile: "pack.exe" }), /programFile/);
-  assert.match(spoiled({ addOn: { requiresGpuVendor: "NVDA" } }), /requiresGpuVendor/);
+  assert.match(spoiled({ addOn: { requiresGpuVendor: "GPU1" } }), /requiresGpuVendor/);
   for (const folder of ["", "..\\Windows", "a/b", ".hidden", "trailing."]) assert.match(spoiled({ addOn: { programDataFolder: folder } }), /programDataFolder/, folder);
   assert.match(spoiled({ addOn: { usedBy: [{ name: "X", installedAs: "X", programFile: "..\\cmd.exe" }] } }), /usedBy/);
   assert.match(addOnProblem({ ...source, addOn: undefined }), /no addOn/);

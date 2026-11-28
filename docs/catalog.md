@@ -51,7 +51,7 @@ At the top of the file, `alsoPublishIconFiles` (OpenStage only, for now) also pu
 
 | Field | Meaning |
 | --- | --- |
-| `addOn.requiresGpuVendor` | The PCI vendor number (four hex digits) of the graphics maker it needs. The hub lists it only on a computer with an adapter by that maker |
+| `addOn.requiresGpuVendor` | The PCI vendor number (four hex digits) of the graphics cards it is built for. The hub lists it only on a computer with an adapter that has that number |
 | `addOn.programDataFolder` | Its folder under `%ProgramData%`, one plain name. Its `version.json` says which release is installed |
 | `addOn.usedBy` | The apps that use it, each `name`, `installedAs` and `programFile` as in its own entry (from either hub). None may be open while it is installed, updated or removed |
 

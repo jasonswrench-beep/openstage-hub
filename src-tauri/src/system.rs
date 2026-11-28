@@ -291,6 +291,56 @@ pub fn add_on_folder(folder_name: &str) -> Option<PathBuf> {
     program_data().map(|p| p.join(folder_name))
 }
 
+/// The version an add-on's folder says is installed, trusted only when the folder and its version.json are owned by this person, the system or
+/// the administrators. Any account can make folders and files under %ProgramData%, so one made by another account could otherwise show the
+/// add-on as installed (or as up to date, hiding an update). The add-on's installer locks its folder to the account that installed it.
+pub fn add_on_version_in(folder: &Path) -> Option<String> {
+    let file = folder.join("version.json");
+    if !(owned_by_me_or_system(folder) && owned_by_me_or_system(&file)) {
+        return None;
+    }
+    read_version_file(&file)
+}
+
+/// Whether a file or folder's owner is the person running the hub, Windows itself (SYSTEM) or the Administrators group.
+#[cfg(windows)]
+pub fn owned_by_me_or_system(path: &Path) -> bool {
+    use windows::core::HSTRING;
+    use windows::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL};
+    use windows::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
+    use windows::Win32::Security::*;
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    unsafe {
+        let mut owner = PSID::default();
+        let mut descriptor = PSECURITY_DESCRIPTOR::default();
+        let name = HSTRING::from(path.as_os_str());
+        if GetNamedSecurityInfoW(&name, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, Some(&mut owner), None, None, None, &mut descriptor).is_err() {
+            return false;
+        }
+        let mut trusted = IsWellKnownSid(owner, WinLocalSystemSid).as_bool() || IsWellKnownSid(owner, WinBuiltinAdministratorsSid).as_bool();
+        if !trusted {
+            let mut token = HANDLE::default();
+            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_ok() {
+                let mut size = 0u32;
+                let _ = GetTokenInformation(token, TokenUser, None, 0, &mut size);
+                let mut buffer = vec![0u8; size as usize];
+                if size > 0 && GetTokenInformation(token, TokenUser, Some(buffer.as_mut_ptr() as *mut _), size, &mut size).is_ok() {
+                    let user = &*(buffer.as_ptr() as *const TOKEN_USER);
+                    trusted = EqualSid(owner, user.User.Sid).is_ok();
+                }
+                let _ = CloseHandle(token);
+            }
+        }
+        let _ = LocalFree(Some(HLOCAL(descriptor.0)));
+        trusted
+    }
+}
+
+#[cfg(not(windows))]
+pub fn owned_by_me_or_system(_path: &Path) -> bool {
+    false
+}
+
 /// Asks Windows to open an address with the person's own browser, or a folder in File Explorer (the same as opening it from the Start menu).
 #[cfg(windows)]
 pub fn shell_open(target: &str) -> Result<(), String> {
@@ -363,7 +413,7 @@ mod tests {
             std::fs::write(&file, text).unwrap();
             read_version_file(&file)
         };
-        assert_eq!(read(br#"{"version":"1.0.0","cuda":"12.4"}"#).as_deref(), Some("1.0.0"));
+        assert_eq!(read(br#"{"version":"1.0.0","runtime":"12.4"}"#).as_deref(), Some("1.0.0"));
         assert_eq!(read(br#"{ "version": "v1.2.0-beta.3" }"#).as_deref(), Some("1.2.0-beta.3"));
         for bad in [&br#"{"version":"soon"}"#[..], br#"{"version":1}"#, br#"{}"#, b"not json", br#"["1.0.0"]"#] {
             assert_eq!(read(bad), None, "{}", String::from_utf8_lossy(bad));
@@ -374,7 +424,22 @@ mod tests {
         assert_eq!(read_version_file(&file), None, "no file: not installed");
         assert_eq!(read_version_file(&dir), None, "a folder is not a version file");
         let _ = std::fs::remove_dir_all(&dir);
-        assert!(!has_gpu_from("zz"), "a maker's number that is not one matches nothing");
+        assert!(!has_gpu_from("zz"), "a vendor number that is not one matches nothing");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_version_file_counts_only_when_this_person_or_the_system_owns_it() {
+        let dir = std::env::temp_dir().join(format!("hub-owned {}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("version.json"), br#"{"version":"1.0.0"}"#).unwrap();
+        assert!(owned_by_me_or_system(&dir), "a folder this person made");
+        assert_eq!(add_on_version_in(&dir).as_deref(), Some("1.0.0"));
+        // Made by Windows itself (owner TrustedInstaller): not this person's, not SYSTEM's, not the Administrators'.
+        assert!(!owned_by_me_or_system(Path::new(r"C:\Windows\System32\notepad.exe")));
+        assert!(!owned_by_me_or_system(&dir.join("not there")));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(add_on_version_in(&dir), None);
     }
 
     /// Prints this computer's graphics makers and %ProgramData%: cargo test -- --ignored --nocapture

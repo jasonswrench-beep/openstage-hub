@@ -142,9 +142,10 @@ Each app's quiet switch has not yet been tried. For each app, try Install, then 
 
 ## The GPU Voice Pack add-on (once its signed installer is released)
 
-Checked by the build agent on 2026-11-28, not released (comes with 1.0.2): `npm test` (21 tests) and `npm run typecheck` pass; built as each hub, `cargo test` passes 41 tests. This PC's adapters read as makers 10DE and 8086, so the pack would be listed here. In the browser preview: the Add-ons section with its line, a pretend install, the row with no Open, the focus moving to the row's More button when Install goes, the uninstall question and Escape; `?no-add-on` hides the section.
+Checked by the build agent on 2026-11-28, not released (comes with 1.0.2): `npm test` (21 tests) and `npm run typecheck` pass; built as each hub, `cargo test` passes 42 tests. This PC's adapters read as vendor numbers 10DE and 8086, so the pack would be listed here. In the browser preview: the Add-ons section with its line, a pretend install, the row with no Open, the focus moving to the row's More button when Install goes, the uninstall question and Escape; `?no-add-on` hides the section.
 
-- [ ] On a PC with the needed graphics: both hubs list the pack under Add-ons, with its line. On one without (or with the adapter disabled): neither does.
+- [ ] On a PC with the graphics cards the pack is built for: both hubs list the pack under Add-ons, with its line. On one without (or with the adapter disabled): neither does.
+- [ ] Signed in as a second standard account, a `%ProgramData%\GPU Voice Pack` folder made by that account (before the pack is installed) leaves the first account's hubs offering Install, and the pack's installer refuses the folder.
 - [ ] Install from each hub: the pack's progress bar, no administrator prompt, then "1.0.0 installed". `%ProgramData%\GPU Voice Pack` can be changed only by the installing account (another standard account cannot add a file to it).
 - [ ] With PrismQDA (or Author) open, Install, Update and Uninstall each wait and say "Close PrismQDA to continue"; closing it lets them go on.
 - [ ] A newer release in the catalog: the update notice counts it, and Update all updates it with the apps. Install all never includes it.
