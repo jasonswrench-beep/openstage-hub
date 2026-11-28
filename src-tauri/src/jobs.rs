@@ -266,6 +266,14 @@ pub fn download_extra(app: &App, index: usize, cancel: &AtomicBool, report: Repo
 pub fn uninstall(hub: &Hub, app: &App, cancel: &AtomicBool, report: Report) -> Result<(), String> {
     let list = system::installed_apps();
     let entry = system::find_installed(&list, &app.installed_as).ok_or(format!("Windows does not list {} as installed.", app.name))?;
+    // An add-on's uninstaller runs from its folder under %ProgramData%, where other accounts can add files unless the add-on's installer locked
+    // it. A file put beside the signed uninstaller could run with it, and the signature check would not see it.
+    if app.add_on.is_some() && !hub::install_folder(app, &list).is_some_and(|f| system::kept_to_me_or_system(&f)) {
+        return Err(format!(
+            "{}'s folder can be changed by other accounts on this computer, so its uninstaller was not run, and nothing was removed. Whoever looks after this computer can remove it in Windows' Settings.",
+            app.name
+        ));
+    }
     let Some(_turn) = closed_and_my_turn(hub, app, cancel, report) else {
         return Err("Cancelled. Nothing was removed.".into());
     };

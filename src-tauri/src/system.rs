@@ -291,53 +291,101 @@ pub fn add_on_folder(folder_name: &str) -> Option<PathBuf> {
     program_data().map(|p| p.join(folder_name))
 }
 
-/// The version an add-on's folder says is installed, trusted only when the folder and its version.json are owned by this person, the system or
-/// the administrators. Any account can make folders and files under %ProgramData%, so one made by another account could otherwise show the
-/// add-on as installed (or as up to date, hiding an update). The add-on's installer locks its folder to the account that installed it.
+/// The version an add-on's folder says is installed, trusted only when the folder and its version.json are kept to this person, the system and
+/// the administrators (`kept_to_me_or_system`). Any account can make folders and files under %ProgramData%, and by default add files to a
+/// folder there, so one made or changed by another account could otherwise show the add-on as installed (or as up to date, hiding an update).
+/// The add-on's installer locks its folder to the account that installed it.
 pub fn add_on_version_in(folder: &Path) -> Option<String> {
     let file = folder.join("version.json");
-    if !(owned_by_me_or_system(folder) && owned_by_me_or_system(&file)) {
+    if !(kept_to_me_or_system(folder) && kept_to_me_or_system(&file)) {
         return None;
     }
     read_version_file(&file)
 }
 
-/// Whether a file or folder's owner is the person running the hub, Windows itself (SYSTEM) or the Administrators group.
+/// The rights that let an account change a file or folder, or what is in a folder: write or append data (add a file or a subfolder), delete
+/// what is in it, delete it, change its permissions or owner, and the generic write and all.
 #[cfg(windows)]
-pub fn owned_by_me_or_system(path: &Path) -> bool {
+const CHANGE_RIGHTS: u32 = 0x0002 | 0x0004 | 0x0040 | 0x0001_0000 | 0x0004_0000 | 0x0008_0000 | 0x4000_0000 | 0x1000_0000;
+
+/// Whether a file or folder is kept to the person running the hub, Windows itself (SYSTEM) and the Administrators group: one of them owns it,
+/// and its permissions let no one else change it or add to it. A permission that only passes to things made inside it later (CREATOR OWNER)
+/// is not counted. Any other kind of allowing permission, or none at all (anyone may change it), is refused.
+#[cfg(windows)]
+pub fn kept_to_me_or_system(path: &Path) -> bool {
+    use std::ffi::c_void;
     use windows::core::HSTRING;
     use windows::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL};
     use windows::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
     use windows::Win32::Security::*;
     use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
     unsafe {
-        let mut owner = PSID::default();
-        let mut descriptor = PSECURITY_DESCRIPTOR::default();
-        let name = HSTRING::from(path.as_os_str());
-        if GetNamedSecurityInfoW(&name, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, Some(&mut owner), None, None, None, &mut descriptor).is_err() {
+        // This person's own SID, from the hub's own token.
+        let mut user_buffer = Vec::<u8>::new();
+        let mut token = HANDLE::default();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
             return false;
         }
-        let mut trusted = IsWellKnownSid(owner, WinLocalSystemSid).as_bool() || IsWellKnownSid(owner, WinBuiltinAdministratorsSid).as_bool();
-        if !trusted {
-            let mut token = HANDLE::default();
-            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_ok() {
-                let mut size = 0u32;
-                let _ = GetTokenInformation(token, TokenUser, None, 0, &mut size);
-                let mut buffer = vec![0u8; size as usize];
-                if size > 0 && GetTokenInformation(token, TokenUser, Some(buffer.as_mut_ptr() as *mut _), size, &mut size).is_ok() {
-                    let user = &*(buffer.as_ptr() as *const TOKEN_USER);
-                    trusted = EqualSid(owner, user.User.Sid).is_ok();
+        let mut size = 0u32;
+        let _ = GetTokenInformation(token, TokenUser, None, 0, &mut size);
+        user_buffer.resize(size as usize, 0);
+        let got_user = size > 0 && GetTokenInformation(token, TokenUser, Some(user_buffer.as_mut_ptr() as *mut _), size, &mut size).is_ok();
+        let _ = CloseHandle(token);
+        if !got_user {
+            return false;
+        }
+        let me = (*(user_buffer.as_ptr() as *const TOKEN_USER)).User.Sid;
+        let trusted = |sid: PSID| IsWellKnownSid(sid, WinLocalSystemSid).as_bool() || IsWellKnownSid(sid, WinBuiltinAdministratorsSid).as_bool() || EqualSid(sid, me).is_ok();
+
+        let mut owner = PSID::default();
+        let mut dacl: *mut ACL = std::ptr::null_mut();
+        let mut descriptor = PSECURITY_DESCRIPTOR::default();
+        let name = HSTRING::from(path.as_os_str());
+        let wanted = OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+        if GetNamedSecurityInfoW(&name, SE_FILE_OBJECT, wanted, Some(&mut owner), None, Some(&mut dacl), None, &mut descriptor).is_err() {
+            return false;
+        }
+        let mut kept = trusted(owner) && !dacl.is_null();
+        if kept {
+            let mut info = ACL_SIZE_INFORMATION::default();
+            kept = GetAclInformation(dacl, &mut info as *mut _ as *mut c_void, std::mem::size_of::<ACL_SIZE_INFORMATION>() as u32, AclSizeInformation).is_ok();
+            for index in 0..info.AceCount {
+                if !kept {
+                    break;
                 }
-                let _ = CloseHandle(token);
+                let mut ace: *mut c_void = std::ptr::null_mut();
+                if GetAce(dacl, index, &mut ace).is_err() || ace.is_null() {
+                    kept = false;
+                    break;
+                }
+                let header = &*(ace as *const ACE_HEADER);
+                // 0x08: inherit-only, so it does not apply to this file or folder itself.
+                if header.AceFlags & 0x08 != 0 {
+                    continue;
+                }
+                match header.AceType {
+                    // Allowed: no one but this person, the system and the administrators may change it.
+                    0 => {
+                        let allowed = &*(ace as *const ACCESS_ALLOWED_ACE);
+                        let sid = PSID(&allowed.SidStart as *const u32 as *mut c_void);
+                        if allowed.Mask & CHANGE_RIGHTS != 0 && !trusted(sid) {
+                            kept = false;
+                        }
+                    }
+                    // Other kinds of allowing permission (object, callback, compound) are not expected on a file: refused.
+                    4 | 5 | 9 | 11 => kept = false,
+                    // Denying and auditing permissions take nothing away from what is checked here.
+                    _ => {}
+                }
             }
         }
         let _ = LocalFree(Some(HLOCAL(descriptor.0)));
-        trusted
+        kept
     }
 }
 
 #[cfg(not(windows))]
-pub fn owned_by_me_or_system(_path: &Path) -> bool {
+pub fn kept_to_me_or_system(_path: &Path) -> bool {
     false
 }
 
@@ -429,15 +477,25 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn a_version_file_counts_only_when_this_person_or_the_system_owns_it() {
+    fn a_version_file_counts_only_when_kept_to_this_person_and_the_system() {
         let dir = std::env::temp_dir().join(format!("hub-owned {}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("version.json"), br#"{"version":"1.0.0"}"#).unwrap();
-        assert!(owned_by_me_or_system(&dir), "a folder this person made");
+        assert!(kept_to_me_or_system(&dir), "a folder this person made, in their own temporary folder");
         assert_eq!(add_on_version_in(&dir).as_deref(), Some("1.0.0"));
         // Made by Windows itself (owner TrustedInstaller): not this person's, not SYSTEM's, not the Administrators'.
-        assert!(!owned_by_me_or_system(Path::new(r"C:\Windows\System32\notepad.exe")));
-        assert!(!owned_by_me_or_system(&dir.join("not there")));
+        assert!(!kept_to_me_or_system(Path::new(r"C:\Windows\System32\notepad.exe")));
+        assert!(!kept_to_me_or_system(&dir.join("not there")));
+        // The same folder once every user of the computer (BUILTIN\Users) may add files to it: refused, and its version file with it.
+        let icacls = |args: &[&str]| std::process::Command::new("icacls").arg(&dir).args(args).output().unwrap().status.success();
+        assert!(icacls(&["/grant", "*S-1-5-32-545:(OI)(CI)(W)"]));
+        assert!(!kept_to_me_or_system(&dir), "Users may write to it");
+        assert_eq!(add_on_version_in(&dir), None);
+        // Only for things made in it later (inherit-only, as CREATOR OWNER is): it does not apply to the folder itself.
+        assert!(icacls(&["/remove:g", "*S-1-5-32-545"]));
+        assert!(kept_to_me_or_system(&dir));
+        assert!(icacls(&["/grant", "*S-1-5-32-545:(OI)(CI)(IO)(W)"]));
+        assert!(kept_to_me_or_system(&dir), "an inherit-only permission is not counted for the folder");
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(add_on_version_in(&dir), None);
     }

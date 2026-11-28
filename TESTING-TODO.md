@@ -150,6 +150,7 @@ Checked by the build agent on 2026-11-28, not released (comes with 1.0.2): `npm 
 - [ ] With PrismQDA (or Author) open, Install, Update and Uninstall each wait and say "Close PrismQDA to continue"; closing it lets them go on.
 - [ ] A newer release in the catalog: the update notice counts it, and Update all updates it with the apps. Install all never includes it.
 - [ ] Uninstall removes it; the row offers Install again.
+- [ ] With the pack installed, give BUILTIN\Users write permission on its folder (`icacls "%ProgramData%\GPU Voice Pack" /grant *S-1-5-32-545:(OI)(CI)(W)`): the row offers Install again, and Uninstall (from before the change) says the folder can be changed by other accounts and runs nothing.
 
 ## A Mac version (list item 4)
 

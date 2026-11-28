@@ -310,7 +310,7 @@ fn check_add_on(facts: &AddOn) -> Result<(), String> {
         return Err("the graphics it needs".into());
     }
     let folder = &facts.program_data_folder;
-    if !plain_file_name(folder) || folder.ends_with('.') || folder.ends_with(' ') {
+    if !plain_file_name(folder) || folder.ends_with('.') || folder.ends_with(' ') || reserved_device_name(folder) {
         return Err("its folder".into());
     }
     if facts.used_by.len() > MOST_USED_BY
@@ -371,6 +371,13 @@ fn plain_repository(s: &str) -> bool {
 
 fn plain_file_name(s: &str) -> bool {
     !s.is_empty() && s.len() <= 120 && !s.starts_with('.') && s.chars().all(|c| c.is_ascii_alphanumeric() || " -_.+()".contains(c))
+}
+
+/// A name Windows keeps for a device (CON, PRN, AUX, NUL, COM1 to COM9, LPT1 to LPT9), with or without an extension, in any case.
+fn reserved_device_name(s: &str) -> bool {
+    let stem = s.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && (b'1'..=b'9').contains(&stem.as_bytes()[3]))
 }
 
 fn plain_program_file(s: &str) -> bool {
@@ -550,11 +557,14 @@ pub mod tests {
         assert!(spoil(&|a| a.extras.push(Extra { name: "x".into(), description: String::new(), file_name: "x.zip".into(), url: String::new(), sha256: "ab".repeat(32), size: 1 })));
         assert!(facts(&|f| f.requires_gpu_vendor = "GPU1".into()));
         assert!(facts(&|f| f.requires_gpu_vendor = "10DE0".into()));
-        for folder in ["", "..", "..\\Windows", "a/b", "C:\\x", ".hidden", "trailing.", "trailing "] {
+        for folder in ["", "..", "..\\Windows", "a/b", "C:\\x", ".hidden", "trailing.", "trailing ", "CON", "nul", "Aux.txt", "com1", "LPT9.json", "prn .x"] {
             assert!(facts(&|f| f.program_data_folder = folder.into()), "{folder:?}");
         }
         assert!(facts(&|f| f.used_by[0].program_file = "..\\cmd.exe".into()));
         assert!(facts(&|f| f.used_by[0].installed_as = " ".into()));
+        for fine in ["GPU Voice Pack", "CONSOLE", "COM10", "LPT0", "Nullable"] {
+            assert!(!facts(&|f| f.program_data_folder = fine.into()), "{fine:?} is not a device name");
+        }
         assert!(facts(&|f| f.used_by = vec![f.used_by[0].clone(); MOST_USED_BY + 1]));
         // An app entry may not be an add-on, and an add-on may not share an app's id.
         let mut mixed = good.clone();
