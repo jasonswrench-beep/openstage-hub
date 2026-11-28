@@ -147,7 +147,16 @@ fn closed_and_my_turn<'a>(hub: &'a Hub, app: &App, cancel: &AtomicBool, report: 
 /// Starts a held program, then lets it go: once it has started, Windows itself keeps the running file from being changed.
 fn start_held(program: &Path, args: &[String], held: File) -> Result<std::process::Child, String> {
     let mut command = std::process::Command::new(program);
-    command.args(args);
+    for arg in args {
+        // NSIS reads /D= only as the last word of its command line, written without quotes even when the folder has spaces.
+        #[cfg(windows)]
+        if arg.starts_with("/D=") {
+            use std::os::windows::process::CommandExt;
+            command.raw_arg(arg);
+            continue;
+        }
+        command.arg(arg);
+    }
     if let Some(folder) = program.parent() {
         command.current_dir(folder);
     }
@@ -192,7 +201,9 @@ pub fn install(hub: &Hub, app: &App, release: &Release, cancel: &AtomicBool, rep
         };
         report(event(&app.id, "installing", "Installing"));
         // Looked at now, not before the wait: the app may have been removed meanwhile.
-        let code = run_and_wait(&file, &install_switches(&app.quiet_switch, is_installed(app)), held)?;
+        let mut switches = install_switches(&app.quiet_switch, is_installed(app));
+        switches.extend(unlisted_folder_switch(app, &app.quiet_switch));
+        let code = run_and_wait(&file, &switches, held)?;
         if code != 0 {
             return Err(format!("The installer stopped with an error (code {code}), so {} may not have been installed.", app.name));
         }
@@ -219,6 +230,27 @@ pub fn install(hub: &Hub, app: &App, release: &Release, cancel: &AtomicBool, rep
     })();
     let _ = std::fs::remove_file(&file);
     result
+}
+
+/// For an app found in its usual folder but not listed by Windows, the switch that tells its installer to install into that folder (/D=, for
+/// the installers that take /P). Without it, such an installer goes back to the folder it last recorded, which for these apps is the trial
+/// copy's folder that was removed, and the person would end up with two copies. Nothing for an app Windows lists, or for other installers.
+fn unlisted_folder_switch(app: &App, quiet_switch: &[String]) -> Option<String> {
+    if app.add_on.is_some() || !quiet_switch.iter().any(|q| q.eq_ignore_ascii_case("/P")) {
+        return None;
+    }
+    let list = system::installed_apps();
+    if system::find_installed(&list, &app.installed_as).is_some() {
+        return None;
+    }
+    let folder = system::find_app(&list, &app.installed_as, &app.program_file)?.folder()?;
+    dir_switch(&folder)
+}
+
+/// `/D=<folder>` for a folder NSIS can take: a full path with no quote in it.
+fn dir_switch(folder: &Path) -> Option<String> {
+    let text = folder.to_str()?;
+    (folder.is_absolute() && !text.contains('"')).then(|| format!("/D={}", text.trim_end_matches('\\')))
 }
 
 /// Whether an app is installed now: listed by Windows or in its usual folder, or for an add-on, with its version file in place.
@@ -408,6 +440,15 @@ mod tests {
             assert_eq!(install_switches(&other, true), other);
             assert_eq!(install_switches(&other, false), other);
         }
+    }
+
+    #[test]
+    fn an_unlisted_app_is_installed_back_into_its_own_folder() {
+        let folder = PathBuf::from(r"C:\Users\A\AppData\Local\Prism Reference Manager");
+        assert_eq!(dir_switch(&folder).as_deref(), Some(r"/D=C:\Users\A\AppData\Local\Prism Reference Manager"));
+        assert_eq!(dir_switch(&PathBuf::from(r"C:\Users\A\AppData\Local\PrismQDA\")).as_deref(), Some(r"/D=C:\Users\A\AppData\Local\PrismQDA"));
+        assert_eq!(dir_switch(&PathBuf::from(r"PrismQDA")), None, "a full path only");
+        assert_eq!(dir_switch(&PathBuf::from(r#"C:\A" /S"#)), None, "nothing that could end the switch");
     }
 
     #[test]
