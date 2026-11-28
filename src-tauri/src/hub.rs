@@ -324,8 +324,8 @@ pub fn is_update(offer: &Release, installed: &str, exact: bool) -> bool {
 
 pub fn app_view(app: &App, installed: &[Installed], saved: &Saved, previews_allowed: bool) -> AppView {
     let installed_view = match &app.add_on {
-        None => system::find_installed(installed, &app.installed_as).map(|e| {
-            let (version, exact) = installed_version(e, saved.installed.get(&app.id));
+        None => system::find_app(installed, &app.installed_as, &app.program_file).map(|e| {
+            let (version, exact) = installed_version(&e, saved.installed.get(&app.id));
             InstalledView { version, exact, folder_known: e.folder().is_some() }
         }),
         // An add-on's version file has its whole version, so it is always exact.
@@ -379,7 +379,7 @@ pub fn add_on_version(app: &App) -> Option<String> {
 /// Where an app or add-on is installed: the folder Windows lists for an app, the add-on's own folder under %ProgramData%.
 pub fn install_folder(app: &App, installed: &[Installed]) -> Option<PathBuf> {
     match &app.add_on {
-        None => system::find_installed(installed, &app.installed_as).and_then(|e| e.folder()),
+        None => system::find_app(installed, &app.installed_as, &app.program_file).and_then(|e| e.folder()),
         Some(f) => system::add_on_folder(&f.program_data_folder),
     }
 }
@@ -388,7 +388,7 @@ pub fn install_folder(app: &App, installed: &[Installed]) -> Option<PathBuf> {
 /// or for an add-on the first of the apps that use it. The hub waits for it; it never closes one.
 pub fn open_now(app: &App, installed: &[Installed]) -> Option<String> {
     let open = |installed_as: &str, program_file: &str| {
-        system::find_installed(installed, installed_as).and_then(|e| e.folder()).is_some_and(|f| system::is_running(&f, program_file))
+        system::find_app(installed, installed_as, program_file).and_then(|e| e.folder()).is_some_and(|f| system::is_running(&f, program_file))
     };
     match &app.add_on {
         None => open(&app.installed_as, &app.program_file).then(|| app.name.clone()),

@@ -44,6 +44,10 @@ Update all updates the hub itself last, because that closes and restarts it, and
 
 However they were started, only one installer or uninstaller runs at a time in the hub: another that is ready says "Waiting for another installer to finish" and can be cancelled. An app waiting its turn in a batch cannot be reinstalled or uninstalled until Stop is pressed, and one that is gone or already done when its turn comes is left as it is.
 
+### Which apps are installed
+
+An app is installed when Windows' per-user installed apps list has an entry with its `installedAs` name, or, when it has none, when its `programFile` is in the folder its installer puts it in for one person: `%LOCALAPPDATA%\<installedAs>`, or `%LOCALAPPDATA%\Programs\<installedAs>` for the installers that use that folder (`system::find_app`). The second case is an app whose entry in Windows' list has gone while the app is still there, for example after a trial copy was installed and removed under the same name; without it the hub would offer to install an app the person already has. Its version is then the one its program file carries (the first three numbers), its folder is that folder, and Uninstall uses the uninstaller directly in it, with the same checks. Reinstall or Update puts the entry back in Windows' list. The hub never looks on `PATH`, and nothing has to be installed separately for this to work.
+
 ### Which version is installed
 
 Windows' installed apps list shows only the three numbers of an OpenStage app (0.2.0, not 0.2.0 alpha 4). The hub records the exact release it installs, and trusts that record only while Windows still lists the same three numbers. For an app installed before the hub, or updated by the app's own Check for updates, the hub knows only the three numbers: it shows "0.2.0 installed" and offers Update only when a release with higher numbers appears (Reinstall in the menu installs the newest one now).
@@ -68,9 +72,20 @@ What the pack's own installer must do, for the hub to accept it and to keep the 
 5. Write `version.json` last, holding `{"version": "<the release's version>"}`, with the folder's permissions.
 6. List itself in the per-user installed apps list under the catalog's `installedAs`, with that folder as its install location and its uninstaller directly in it, signed like the installer.
 
+### Shared pieces live in one fixed folder under %ProgramData%
+
+Pieces that several apps share are installed once for the computer, each in one fixed folder directly under `%ProgramData%` (found with Windows' known-folder call, not from the environment), and every app of both suites and both hubs look for it there and nowhere else:
+
+| Piece | Folder | How an app or hub knows it is installed |
+|---|---|---|
+| GPU Voice Pack | `%ProgramData%\GPU Voice Pack` | `version.json` in the folder reads, and the folder and its files are kept to the person, the system and the administrators |
+| Voice models (speech recognition, voice detection, speaker models, voices) | `%ProgramData%\Voice Models` | the model's own file is in the folder, kept the same way |
+
+No app looks for a shared piece on `PATH`, in another app's install folder or in a folder of its own, and none asks the person to install something separately. Until an app's shared models move there, it also reads the folder it used before (`%LOCALAPPDATA%\OpenStage\shared-models\speech`), so nothing already downloaded is lost. An app that needs a runtime (Node.js, a speech engine, ffmpeg) ships it inside its own installer.
+
 ## Opening
 
-Open runs the program file (from the catalog) in the install folder Windows recorded. It never waits on the network.
+Open runs the program file (from the catalog) in its install folder: the one Windows recorded, or the usual folder it was found in. It never waits on the network.
 
 ## Uninstalling
 

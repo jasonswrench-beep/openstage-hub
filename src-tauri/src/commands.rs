@@ -342,7 +342,7 @@ pub fn open_installed(hub: &Hub, id: &str) -> Result<(), String> {
         return Err(format!("{} is used by other apps; it has nothing to open itself.", entry.name));
     }
     let list = system::installed_apps();
-    let folder = system::find_installed(&list, &entry.installed_as)
+    let folder = system::find_app(&list, &entry.installed_as, &entry.program_file)
         .and_then(|e| e.folder())
         .ok_or(format!("Windows does not list where {} is installed.", entry.name))?;
     let program = folder.join(&entry.program_file);

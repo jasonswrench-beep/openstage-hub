@@ -47,6 +47,74 @@ pub fn find_installed<'a>(list: &'a [Installed], name: &str) -> Option<&'a Insta
     list.iter().find(|i| i.display_name.trim().eq_ignore_ascii_case(name.trim()))
 }
 
+/// An installed app: the entry Windows lists by that name, or else the app's program in the folder its installer puts it in for one person
+/// (`%LOCALAPPDATA%\<name>`, or `%LOCALAPPDATA%\Programs\<name>` for the installers that use that). The second covers an app whose entry in
+/// Windows' list has gone while the app itself is still there (a trial copy installed and removed under the same name takes the entry with it),
+/// which the hub would otherwise offer to install again.
+pub fn find_app(list: &[Installed], name: &str, program_file: &str) -> Option<Installed> {
+    find_installed(list, name).cloned().or_else(|| local_app_data().and_then(|base| found_in(&base, name, program_file)))
+}
+
+/// The app's program in one of its usual per-user folders under `base`, as an entry like the one Windows would list: its version from the
+/// program file, and the uninstaller beside it. Only plain names are looked up, never a path.
+pub fn found_in(base: &Path, name: &str, program_file: &str) -> Option<Installed> {
+    let plain = |s: &str| !s.trim().is_empty() && s.trim() == s && !s.contains(['\\', '/', ':']) && s != "." && s != "..";
+    if !plain(name) || !plain(program_file) {
+        return None;
+    }
+    let folder = [base.join(name), base.join("Programs").join(name)].into_iter().find(|f| is_plain_file(&f.join(program_file)))?;
+    let uninstaller = ["uninstall.exe", "unins000.exe"].iter().map(|u| folder.join(u)).find(|u| is_plain_file(u));
+    Some(Installed {
+        display_name: name.to_string(),
+        display_version: file_version(&folder.join(program_file)).unwrap_or_default(),
+        install_location: Some(folder),
+        uninstall_string: uninstaller.map(|u| format!("\"{}\"", u.display())).unwrap_or_default(),
+        quiet_uninstall_string: String::new(),
+    })
+}
+
+fn is_plain_file(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
+}
+
+/// %LOCALAPPDATA%, where the suite's apps install for one person. From the environment, as the hub's own data folder is (state.rs), so a
+/// trial run with another LOCALAPPDATA looks where its installers put the apps.
+pub fn local_app_data() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).filter(|p| p.is_absolute())
+}
+
+/// A program's own version, as its file says (the first three numbers: 0.1.0 for 0.1.0.0), the way Windows' list gives an app's version.
+#[cfg(windows)]
+pub fn file_version(program: &Path) -> Option<String> {
+    use windows::core::HSTRING;
+    use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW, VS_FIXEDFILEINFO};
+    let name = HSTRING::from(program.as_os_str());
+    unsafe {
+        let size = GetFileVersionInfoSizeW(&name, None);
+        if size == 0 {
+            return None;
+        }
+        let mut data = vec![0u8; size as usize];
+        GetFileVersionInfoW(&name, None, size, data.as_mut_ptr() as *mut _).ok()?;
+        let mut info: *mut std::ffi::c_void = std::ptr::null_mut();
+        let mut len = 0u32;
+        if !VerQueryValueW(data.as_ptr() as *const _, &HSTRING::from("\\"), &mut info, &mut len).as_bool()
+            || info.is_null()
+            || (len as usize) < std::mem::size_of::<VS_FIXEDFILEINFO>()
+        {
+            return None;
+        }
+        let fixed = &*(info as *const VS_FIXEDFILEINFO);
+        let (ms, ls) = (fixed.dwFileVersionMS, fixed.dwFileVersionLS);
+        Some(format!("{}.{}.{}", ms >> 16, ms & 0xFFFF, ls >> 16))
+    }
+}
+
+#[cfg(not(windows))]
+pub fn file_version(_program: &Path) -> Option<String> {
+    None
+}
+
 impl Installed {
     pub fn folder(&self) -> Option<PathBuf> {
         self.install_location
@@ -450,6 +518,47 @@ mod tests {
         assert_eq!(find_installed(&list, "openstage author").unwrap().folder(), Some(PathBuf::from(r"C:\A")));
         assert_eq!(find_installed(&list, "OpenStage Capture Express").unwrap().folder(), Some(PathBuf::from(r"C:\P\CE")));
         assert!(find_installed(&list, "OpenStage").is_none(), "a name must match whole");
+    }
+
+    #[test]
+    fn an_app_windows_no_longer_lists_is_found_in_its_usual_folder() {
+        let base = std::env::temp_dir().join(format!("hub-found {}", std::process::id()));
+        let tauri = base.join("PrismQDA");
+        let inno = base.join("Programs").join("OpenStage Capture Express");
+        for (folder, files) in [(&tauri, ["prismqda-app.exe", "uninstall.exe"]), (&inno, ["openstage-capture-express.exe", "unins000.exe"])] {
+            std::fs::create_dir_all(folder).unwrap();
+            for f in files {
+                std::fs::write(folder.join(f), b"MZ").unwrap();
+            }
+        }
+        let found = found_in(&base, "PrismQDA", "prismqda-app.exe").expect("its program is in its own folder");
+        assert_eq!(found.folder(), Some(tauri.clone()));
+        assert_eq!(found.uninstall_string, format!("\"{}\"", tauri.join("uninstall.exe").display()));
+        assert_eq!(found_in(&base, "OpenStage Capture Express", "openstage-capture-express.exe").and_then(|f| f.folder()), Some(inno));
+        // Its folder without its program, another app's name, or anything that is not one plain name: not installed.
+        assert!(found_in(&base, "PrismQDA", "other.exe").is_none());
+        assert!(found_in(&base, "Prism Survey", "prismsurvey-app.exe").is_none());
+        for name in ["..", "PrismQDA\\..\\PrismQDA", "C:\\PrismQDA", " PrismQDA", ""] {
+            assert!(found_in(&base, name, "prismqda-app.exe").is_none(), "{name}");
+        }
+        assert!(found_in(&base, "PrismQDA", "..\\PrismQDA\\prismqda-app.exe").is_none());
+        // What Windows lists comes first.
+        let listed = vec![Installed { display_name: "PrismQDA".into(), install_location: Some(PathBuf::from(r"C:\Listed")), ..Default::default() }];
+        assert_eq!(find_app(&listed, "PrismQDA", "prismqda-app.exe").and_then(|f| f.folder()), Some(PathBuf::from(r"C:\Listed")));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn a_programs_version_is_read_from_its_file() {
+        // Windows' own programs carry a version; a file that is not a program has none.
+        let notepad = PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into())).join("System32").join("notepad.exe");
+        let v = file_version(&notepad).expect("notepad has a version");
+        assert_eq!(v.split('.').count(), 3, "{v}");
+        let not_a_program = std::env::temp_dir().join(format!("hub-version {}.exe", std::process::id()));
+        std::fs::write(&not_a_program, b"MZ").unwrap();
+        assert_eq!(file_version(&not_a_program), None);
+        let _ = std::fs::remove_file(&not_a_program);
     }
 
     #[test]
