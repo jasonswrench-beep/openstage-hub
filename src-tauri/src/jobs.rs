@@ -4,13 +4,15 @@
 //! 2. check its SHA-256 against the catalog; a mismatch deletes the file and stops. From here until step 5 has started it, the file is held
 //!    open, so nothing can change or replace it after the check;
 //! 3. check its code signature with Windows' own check: valid, timestamped, and the brand's own certificate; anything else deletes it and stops;
-//! 4. if the app is running, ask the person to close it and wait (the hub never closes an app itself: that could lose unsaved work);
+//! 4. if the app is running, ask the person to close it and wait (the hub never closes an app itself: that could lose unsaved work). For an
+//!    add-on, the apps that use it are the ones that must be closed;
 //! 5. run the installer with its quiet switch (it shows its own progress bar, not its pages; installs are per user, so no administrator). Over
 //!    an app that is already installed it is told that it is an update, so that the app's settings, shortcuts and start-up entry are kept;
-//! 6. read the installed version back from Windows' installed apps list and confirm it, then delete the download.
+//! 6. read the installed version back from Windows' installed apps list (an add-on's from its version.json) and confirm it, then delete the
+//!    download.
 
 use crate::catalog::{App, Release};
-use crate::hub::Hub;
+use crate::hub::{self, Hub};
 use crate::state::{self, Record};
 use crate::system;
 use crate::trust;
@@ -90,14 +92,13 @@ fn check_held(file: &Path, sha256: &str, cancel: &AtomicBool) -> Result<File, St
     Ok(held)
 }
 
-/// Step 4: waits while the app is open. Returns false when the person cancelled.
-fn wait_until_closed(app: &App, folder: Option<&Path>, cancel: &AtomicBool, report: Report) -> bool {
-    let Some(folder) = folder else { return true };
-    let mut said = false;
-    while system::is_running(folder, &app.program_file) {
-        if !said {
-            report(event(&app.id, "waiting", format!("Close {} to continue. The hub waits; it never closes an app itself.", app.name)));
-            said = true;
+/// Step 4: waits while the app (or, for an add-on, any app that uses it) is open. Returns false when the person cancelled.
+fn wait_until_closed(app: &App, installed: &[system::Installed], cancel: &AtomicBool, report: Report) -> bool {
+    let mut said: Option<String> = None;
+    while let Some(open) = hub::open_now(app, installed) {
+        if said.as_deref() != Some(open.as_str()) {
+            report(event(&app.id, "waiting", format!("Close {open} to continue. The hub waits; it never closes an app itself.")));
+            said = Some(open);
         }
         if cancel.load(Ordering::Relaxed) {
             return false;
@@ -129,13 +130,15 @@ fn wait_turn<'a>(installer: &'a Mutex<()>, cancel: &AtomicBool, waiting: &dyn Fn
 }
 
 /// Waits until the app is closed and it is this job's turn. The turn is never held while waiting for the person to close an app.
-fn closed_and_my_turn<'a>(hub: &'a Hub, app: &App, folder: Option<&Path>, cancel: &AtomicBool, report: Report) -> Option<MutexGuard<'a, ()>> {
+fn closed_and_my_turn<'a>(hub: &'a Hub, app: &App, cancel: &AtomicBool, report: Report) -> Option<MutexGuard<'a, ()>> {
+    // Where the apps are installed is looked at once; whether they are open, each time.
+    let installed = system::installed_apps();
     loop {
-        if !wait_until_closed(app, folder, cancel, report) {
+        if !wait_until_closed(app, &installed, cancel, report) {
             return None;
         }
         let turn = wait_turn(&hub.installer, cancel, &|| report(event(&app.id, "waiting", "Waiting for another installer to finish.")))?;
-        if !folder.is_some_and(|f| system::is_running(f, &app.program_file)) {
+        if hub::open_now(app, &installed).is_none() {
             return Some(turn);
         }
     }
@@ -184,17 +187,22 @@ fn install_switches(quiet_switch: &[String], installed: bool) -> Vec<String> {
 pub fn install(hub: &Hub, app: &App, release: &Release, cancel: &AtomicBool, report: Report) -> Result<(), String> {
     let Checked { path: file, held } = fetch_and_check(&app.id, release, cancel, report)?;
     let result = (|| {
-        let before = system::installed_apps();
-        let folder = system::find_installed(&before, &app.installed_as).and_then(|e| e.folder());
-        let Some(_turn) = closed_and_my_turn(hub, app, folder.as_deref(), cancel, report) else {
+        let Some(_turn) = closed_and_my_turn(hub, app, cancel, report) else {
             return Err("Cancelled. Nothing was installed.".to_string());
         };
         report(event(&app.id, "installing", "Installing"));
         // Looked at now, not before the wait: the app may have been removed meanwhile.
-        let installed = system::find_installed(&system::installed_apps(), &app.installed_as).is_some();
-        let code = run_and_wait(&file, &install_switches(&app.quiet_switch, installed), held)?;
+        let code = run_and_wait(&file, &install_switches(&app.quiet_switch, is_installed(app)), held)?;
         if code != 0 {
             return Err(format!("The installer stopped with an error (code {code}), so {} may not have been installed.", app.name));
+        }
+        if app.add_on.is_some() {
+            // An add-on's version file has its whole version, so it needs no record of its own.
+            return match hub::add_on_version(app) {
+                Some(v) if v == release.version.trim() => Ok(()),
+                Some(v) => Err(format!("The installer finished, but {}'s version file says {v}, not {}.", app.name, release.version)),
+                None => Err(format!("The installer finished, but {}'s version file is not in its folder.", app.name)),
+            };
         }
         let after = system::installed_apps();
         let listed = system::find_installed(&after, &app.installed_as).map(|e| e.display_version.trim().to_string());
@@ -211,6 +219,14 @@ pub fn install(hub: &Hub, app: &App, release: &Release, cancel: &AtomicBool, rep
     })();
     let _ = std::fs::remove_file(&file);
     result
+}
+
+/// Whether an app is installed now: listed by Windows, or for an add-on, with its version file in place.
+fn is_installed(app: &App) -> bool {
+    match app.add_on {
+        None => system::find_installed(&system::installed_apps(), &app.installed_as).is_some(),
+        Some(_) => hub::add_on_version(app).is_some(),
+    }
 }
 
 /// Other downloads (a portable copy or an add-on): downloaded, its SHA-256 checked, and put in the person's Downloads folder, shown in File
@@ -250,7 +266,7 @@ pub fn download_extra(app: &App, index: usize, cancel: &AtomicBool, report: Repo
 pub fn uninstall(hub: &Hub, app: &App, cancel: &AtomicBool, report: Report) -> Result<(), String> {
     let list = system::installed_apps();
     let entry = system::find_installed(&list, &app.installed_as).ok_or(format!("Windows does not list {} as installed.", app.name))?;
-    let Some(_turn) = closed_and_my_turn(hub, app, entry.folder().as_deref(), cancel, report) else {
+    let Some(_turn) = closed_and_my_turn(hub, app, cancel, report) else {
         return Err("Cancelled. Nothing was removed.".into());
     };
     let (program, held) = match listed_uninstaller(entry).and_then(|p| trusted_uninstaller(&p).map(|held| (p, held))) {

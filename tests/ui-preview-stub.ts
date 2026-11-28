@@ -49,7 +49,30 @@ const view: View = {
     extras: (a.extras ?? []).map((x, index) => ({ index, name: x.name, description: x.description ?? "", size: 5151595 })),
     // An app listed before its release has none: its row reads "No release yet".
     ...(a.listedBeforeRelease ? {} : states[i % states.length]),
+    addOn: false,
   })),
+  // The add-on as the catalog will carry it once its signed installer is released, not yet installed. The real hub lists it only on a
+  // computer with the graphics it needs; ?no-add-on shows the window as it is on one without.
+  addOns: new URLSearchParams(location.search).has("no-add-on")
+    ? []
+    : [
+        {
+          id: "gpu-voice-pack",
+          name: "GPU Voice Pack",
+          letters: "gv",
+          color: "#2E7D4F",
+          icon: null,
+          description: "Faster voices and transcription for PrismQDA, Prism Transcribe, OpenStage Studio and OpenStage Author.",
+          installed: null,
+          offer: { version: "1.0.0", preview: false, size: 1288490189 },
+          update: false,
+          running: false,
+          needsNewerHub: false,
+          previewBlocked: false,
+          extras: [],
+          addOn: true,
+        },
+      ],
   // As in the real catalog, a link with no address yet is left out.
   web: brandApps.web.filter((w) => w.url),
   comingSoon: [
@@ -66,13 +89,15 @@ const view: View = {
   repository: `https://github.com/${brandApps.hub.repository}`,
 };
 view.updatesReady = view.apps.filter((x) => x.update).length;
+/** An app or the add-on by id. */
+const row = (id: string) => [...view.apps, ...view.addOns].find((x) => x.id === id)!;
 
 const cancelled = new Set<string>();
 
 /** A pretend install: Downloading with progress, Checking, Installing, then done (or a checksum problem for one app, to show one).
  *  `ended` is told whether it worked. */
 function pretend(id: string, ended: (worked: boolean) => void = () => {}) {
-  const a = view.apps.find((x) => x.id === id)!;
+  const a = row(id);
   const total = a.offer!.size;
   let received = 0;
   const send = (e: Partial<JobEvent>) => emit("job", { id, received: 0, total: 0, message: "", ...e });
@@ -98,7 +123,7 @@ function pretend(id: string, ended: (worked: boolean) => void = () => {}) {
           a.installed = { version: a.offer!.version, exact: true, folderKnown: true };
           a.update = false;
           a.running = false;
-          view.updatesReady = view.apps.filter((x) => x.update).length;
+          view.updatesReady = [...view.apps, ...view.addOns].filter((x) => x.update).length;
           send({ stage: "done", message: `${a.name} is installed.` });
           emit("view", view);
           ended(true);
@@ -110,7 +135,9 @@ function pretend(id: string, ended: (worked: boolean) => void = () => {}) {
 
 /** A pretend Update all or Install all, the way commands.rs start_all does it: one after another, open apps last. */
 function pretendAll(kind: "update" | "install") {
-  const wanted = view.apps.filter((a) => a.offer && !a.needsNewerHub && (kind === "update" ? a.installed && a.update : !a.installed && !a.previewBlocked));
+  const wanted = [...view.apps, ...view.addOns].filter(
+    (a) => a.offer && !a.needsNewerHub && (kind === "update" ? a.installed && a.update : !a.installed && !a.previewBlocked && !a.addOn),
+  );
   const order = [...wanted.filter((a) => !a.running), ...wanted.filter((a) => a.running)].map((a) => a.id);
   const hubLast = kind === "update" && !!view.hubUpdate;
   view.batch = { kind, total: order.length + (hubLast ? 1 : 0), done: 0, current: null, queued: [...order], notDone: [], hubLast };
@@ -146,7 +173,7 @@ function pretendAll(kind: "update" | "install") {
       emit("view", view);
       return;
     }
-    const a = view.apps.find((x) => x.id === id)!;
+    const a = row(id);
     b.current = a.name;
     emit("view", view);
     pretend(id, (ok) => {
@@ -192,7 +219,7 @@ function pretendAll(kind: "update" | "install") {
       case "cancel_job":
         cancelled.add(args.id as string);
         // Stop also cancels the app being done.
-        if (args.id === "all" && view.batch?.current) cancelled.add(view.apps.find((a) => a.name === view.batch!.current)!.id);
+        if (args.id === "all" && view.batch?.current) cancelled.add([...view.apps, ...view.addOns].find((a) => a.name === view.batch!.current)!.id);
         return null;
       case "set_setting": {
         const name = args.name as string;

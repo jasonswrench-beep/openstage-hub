@@ -48,6 +48,19 @@ However they were started, only one installer or uninstaller runs at a time in t
 
 Windows' installed apps list shows only the three numbers of an OpenStage app (0.2.0, not 0.2.0 alpha 4). The hub records the exact release it installs, and trusts that record only while Windows still lists the same three numbers. For an app installed before the hub, or updated by the app's own Check for updates, the hub knows only the three numbers: it shows "0.2.0 installed" and offers Update only when a release with higher numbers appears (Reinstall in the menu installs the newest one now).
 
+## Add-ons: the GPU Voice Pack
+
+An add-on is something other apps use rather than an app of its own. The one planned is the GPU Voice Pack (made in the PrismQDA repository), shared by PrismQDA, Prism Transcribe, OpenStage Studio and OpenStage Author, so both hubs list it. It comes in the catalog's own `addOns` list, which hubs before 1.0.2 do not read, and goes in only once its signed installer is released ([catalog.md](catalog.md)).
+
+- **Shown only where it helps.** The hub asks Windows (DXGI, once per run) which makers' graphics adapters the computer has, and shows the add-on only when one is by the maker the catalog names (`requiresGpuVendor`, a PCI vendor number). Nothing about the computer leaves it; this is a local question, like reading the installed apps list.
+- **Its own section.** Under Desktop, headed Add-ons, with the line the catalog gives saying what it is for. Install all never includes it (a large download nobody chose); Update all includes it once it is installed, and the update notice counts it.
+- **Installed version.** Read from `version.json` in its folder under `%ProgramData%` (the folder name comes from the catalog and must be one plain name); the file's `version` is the whole release version, so it is compared exactly. No file, or one that is not a small JSON object with a version, means not installed.
+- **Installing and updating.** The same six steps as an app: the catalog's address in its own repository's releases, its SHA-256, Windows' signature check by the brand's signer, no administrator rights. Step 4 waits while any app that uses it is open (`usedBy`, looked up in Windows' installed apps list) and names that app; the hub never closes one. Step 6 reads `version.json` back and confirms it.
+- **No Open.** Its row has no Open button; the menu has What's new, Open install folder, Reinstall and Uninstall.
+- **Uninstalling.** As an app: the uninstaller Windows' per-user list names, directly in its folder and signed, after a question saying the apps that use it and the person's documents stay where they are.
+
+What the pack's own installer must do for this to work, and to keep the shared folder safe: run without administrator rights; create `%ProgramData%\GPU Voice Pack` and set its permissions so that only the installing account (and the system) can change it, and refuse a folder that already exists and is not that account's (any account can create folders under `%ProgramData%`, so another could plant files there that the apps would load); write `version.json` last, holding `{"version": "<the release's version>"}`; and list itself in the per-user installed apps list under the catalog's `installedAs`, with that folder as its install location and its uninstaller in it.
+
 ## Opening
 
 Open runs the program file (from the catalog) in the install folder Windows recorded. It never waits on the network.

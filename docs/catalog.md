@@ -45,6 +45,48 @@ At the top of the file, `alsoPublishIconFiles` (OpenStage only, for now) also pu
 
 `web` lists the Web section (an entry with an empty `url` is left out until it has one), and `comingSoon` the Coming soon section.
 
+### Add-ons
+
+`addOns` lists add-ons ([how-it-works.md](how-it-works.md), "Add-ons"). Each entry has the fields of an app except `programFile` and `extras`, and an `addOn` object:
+
+| Field | Meaning |
+| --- | --- |
+| `addOn.requiresGpuVendor` | The PCI vendor number (four hex digits) of the graphics maker it needs. The hub lists it only on a computer with an adapter by that maker |
+| `addOn.programDataFolder` | Its folder under `%ProgramData%`, one plain name. Its `version.json` says which release is installed |
+| `addOn.usedBy` | The apps that use it, each `name`, `installedAs` and `programFile` as in its own entry (from either hub). None may be open while it is installed, updated or removed |
+
+An add-on goes into the catalog only once its signed installer is released: until its repository is public and has a published release, the script leaves it out with a note and carries on. The script checks the `addOn` facts before downloading anything, by the hubs' own rules.
+
+The GPU Voice Pack is not in either `apps.json` yet. Once its signed installer is released, its entry goes in both, with `quietSwitch`, `quietUninstallSwitch`, `installedAs` and `setupPattern` taken from the real installer:
+
+```json
+"addOns": [
+  {
+    "id": "gpu-voice-pack",
+    "name": "GPU Voice Pack",
+    "mark": { "letters": "gv", "color": "#RRGGBB" },
+    "description": "Faster voices and transcription for PrismQDA, Prism Transcribe, OpenStage Studio and OpenStage Author.",
+    "repository": "jasonswrench-beep/gpu-voice-pack",
+    "installedAs": "GPU Voice Pack",
+    "quietSwitch": ["/P"],
+    "expectedSigner": "Jason Wrench",
+    "setupPattern": "^GPU-Voice-Pack-.*-Setup\\.exe$",
+    "addOn": {
+      "requiresGpuVendor": "10DE",
+      "programDataFolder": "GPU Voice Pack",
+      "usedBy": [
+        { "name": "PrismQDA", "installedAs": "PrismQDA", "programFile": "prismqda-app.exe" },
+        { "name": "Prism Transcribe", "installedAs": "Prism Transcribe", "programFile": "..." },
+        { "name": "OpenStage Studio", "installedAs": "OpenStage Studio", "programFile": "..." },
+        { "name": "OpenStage Author", "installedAs": "OpenStage Author", "programFile": "..." }
+      ]
+    }
+  }
+]
+```
+
+Its releases come from a repository of its own, with plain version tags (`v1.0.0`), so they are never mixed up with PrismQDA's (Jason's choice, 2026-11-28).
+
 ### The installers' quiet switches today
 
 | Apps | Installer | Switch | Tried |
@@ -79,7 +121,8 @@ Named in the brand file (`catalog.file`): `openstage-catalog.json` for OpenStage
     }
   ],
   "web": [{ "id": "roadmap", "name": "Roadmap and feature requests", "description": "...", "url": "https://..." }],
-  "comingSoon": [{ "id": "openstage-studio", "name": "OpenStage Studio", "description": "..." }]
+  "comingSoon": [{ "id": "openstage-studio", "name": "OpenStage Studio", "description": "..." }],
+  "addOns": []
 }
 ```
 

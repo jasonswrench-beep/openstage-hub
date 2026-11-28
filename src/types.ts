@@ -13,6 +13,8 @@ export interface View {
   hubUpdate: { version: string; size: number } | null;
   justUpdated: string | null;
   apps: AppView[];
+  /** The add-ons that suit this computer (the GPU Voice Pack, only where its graphics are found), in a section of their own. */
+  addOns: AppView[];
   web: { id: string; name: string; description: string; url: string }[];
   comingSoon: { id: string; name: string; description: string; mark?: { letters: string; color: string; icon?: string | null } | null }[];
   updatesReady: number;
@@ -52,6 +54,8 @@ export interface AppView {
   needsNewerHub: boolean;
   previewBlocked: boolean;
   extras: { index: number; name: string; description: string; size: number }[];
+  /** An add-on: it has nothing to open, and its description is shown under its name. */
+  addOn: boolean;
 }
 
 export interface JobEvent {

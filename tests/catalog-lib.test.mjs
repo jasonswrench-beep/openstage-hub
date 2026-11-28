@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  appEntry, baseVersion, changes, checkSignature, compareVersions, downloadUrl, findAsset, makeKey, markOf, MOST_ICON_BYTES, pickReleases, previewMismatch, protectKey, publicOf, releaseEntry, rewrapKey, signBytes, stamp, usesScrypt,
+  addOnProblem, appEntry, baseVersion, changes, checkSignature, compareVersions, downloadUrl, findAsset, makeKey, markOf, MOST_ICON_BYTES, pickReleases, previewMismatch, protectKey, publicOf, releaseEntry, rewrapKey, signBytes, stamp, usesScrypt,
   windowsVersionFor,
 } from "../tools/catalog-lib.mjs";
 import { brandIds, loadBrand, root } from "../tools/brand.mjs";
@@ -77,6 +77,27 @@ test("a release entry points at github.com and keeps Windows' version", () => {
   assert.equal(windowsVersionFor({ windowsListsFullVersion: true }, "v0.1.0-alpha.1"), "0.1.0-alpha.1");
   assert.equal(windowsVersionFor({ windowsListsFullVersion: true }, "v0.2.0"), "0.2.0");
   assert.equal(windowsVersionFor({ windowsVersion: "1.2.3.4" }, "v1.2.3"), "1.2.3.4");
+});
+
+test("an add-on's entry has its own facts and no program, and a wrong fact is caught before any download", () => {
+  const source = {
+    id: "gpu-voice-pack", name: "GPU Voice Pack", mark: {}, repository: "o/gpu-voice-pack", installedAs: "GPU Voice Pack", quietSwitch: ["/S"], expectedSigner: "J",
+    addOn: { requiresGpuVendor: "10DE", programDataFolder: "GPU Voice Pack", usedBy: [{ name: "PrismQDA", installedAs: "PrismQDA", programFile: "prismqda-app.exe" }] },
+  };
+  assert.equal(addOnProblem(source), null);
+  const entry = appEntry(source, { version: "1.0.0", sha256: "a" }, null, []);
+  assert.equal(entry.programFile, undefined);
+  assert.deepEqual(entry.addOn, source.addOn);
+  const spoiled = (change) => addOnProblem({ ...source, ...change, addOn: { ...source.addOn, ...(change.addOn ?? {}) } });
+  assert.match(spoiled({ programFile: "pack.exe" }), /programFile/);
+  assert.match(spoiled({ addOn: { requiresGpuVendor: "NVDA" } }), /requiresGpuVendor/);
+  for (const folder of ["", "..\\Windows", "a/b", ".hidden", "trailing."]) assert.match(spoiled({ addOn: { programDataFolder: folder } }), /programDataFolder/, folder);
+  assert.match(spoiled({ addOn: { usedBy: [{ name: "X", installedAs: "X", programFile: "..\\cmd.exe" }] } }), /usedBy/);
+  assert.match(addOnProblem({ ...source, addOn: undefined }), /no addOn/);
+  // A new add-on shows in the change table like a new app.
+  const before = { apps: [], hub: null, web: [], comingSoon: [] };
+  const rows = changes(before, { ...before, addOns: [entry] });
+  assert.ok(rows.find((r) => r.name === "GPU Voice Pack (stable)").changed);
 });
 
 test("the change table marks what changed", () => {

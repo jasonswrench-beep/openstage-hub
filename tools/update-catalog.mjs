@@ -23,7 +23,7 @@ import { join, relative, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { appEntry, changes, checkSignature, downloadUrl, findAsset, markOf, pickReleases, previewMismatch, publicOf, releaseEntry, signBytes, stamp, table, windowsVersionFor } from "./catalog-lib.mjs";
+import { addOnProblem, appEntry, changes, checkSignature, downloadUrl, findAsset, markOf, pickReleases, previewMismatch, publicOf, releaseEntry, signBytes, stamp, table, windowsVersionFor } from "./catalog-lib.mjs";
 import { trustedKeys } from "./catalog-floor.mjs";
 import { keyFile } from "./make-hub-key.mjs";
 import { askSecret } from "./prompt.mjs";
@@ -131,9 +131,55 @@ function repositoryExists(repository) {
   stop(`gh could not look up ${repository}: ${(done.stderr || done.stdout).trim().slice(0, 300)}`);
 }
 
+/** A release's setup file found, checked and made into the catalog's release entry, or null (with the problem listed). */
+async function setupEntry(source, release, memory) {
+  if (!release) return null;
+  const found = findAsset(release, source.setupPattern, source.name);
+  if (found.error) {
+    problems.push(found.error);
+    return null;
+  }
+  const url = downloadUrl(source.repository, release.tag_name, found.asset.name);
+  const sum = await checked(found.asset, url, source.expectedSigner, `${source.name} ${release.tag_name}`, memory);
+  return sum && releaseEntry(source.repository, release, found.asset, sum, windowsVersionFor(source, release.tag_name));
+}
+
+/**
+ * The add-ons (apps.json `addOns`, such as the GPU Voice Pack). An add-on goes into the catalog only once its signed installer is released: until
+ * its repository is public and has a published release, it is left out, with a note, and nothing stops. Hubs before 1.0.2 do not read this list.
+ */
+async function buildAddOns(memory) {
+  const addOns = [];
+  for (const source of sources.addOns ?? []) {
+    say(`${source.name} (${source.repository}, an add-on)`);
+    const problem = addOnProblem(source);
+    if (problem) {
+      problems.push(`${source.name}: ${problem}.`);
+      continue;
+    }
+    if (!repositoryExists(source.repository)) {
+      say("  (left out until its repository exists)");
+      continue;
+    }
+    const ignored = new Set(source.ignoreTags ?? []);
+    const { stable, preview } = pickReleases(releasesOf(source.repository).filter((r) => !ignored.has(r.tag_name)));
+    const visibility = gh(["repo", "view", source.repository, "--json", "visibility"]).visibility;
+    if ((!stable && !preview) || visibility !== "PUBLIC") {
+      say(`  (left out until it is released: ${visibility !== "PUBLIC" ? `its repository is ${visibility.toLowerCase()}` : "no published release yet"})`);
+      continue;
+    }
+    for (const r of [stable, preview]) {
+      const note = previewMismatch(r);
+      if (note) say(`  NOTE: ${note}`);
+    }
+    addOns.push(appEntry({ ...source, mark: markFor(source.mark) }, await setupEntry(source, stable, memory), await setupEntry(source, preview, memory), []));
+  }
+  return addOns;
+}
+
 async function buildCatalog(memory) {
   // Hubs refuse a catalog that names another owner or another signer (brand.json has the only ones they accept), so such a catalog is never made.
-  for (const source of sources.apps) {
+  for (const source of [...sources.apps, ...(sources.addOns ?? [])]) {
     if (source.repository.split("/")[0].toLowerCase() !== brand.allowedOwner.toLowerCase()) problems.push(`${source.name}: ${source.repository} is not ${brand.allowedOwner}'s, so every hub would refuse the catalog.`);
     if (source.expectedSigner.trim().toLowerCase() !== brand.expectedSigner.trim().toLowerCase()) problems.push(`${source.name}: its expectedSigner is not ${brand.expectedSigner}, so every hub would refuse the catalog.`);
   }
@@ -174,19 +220,8 @@ async function buildCatalog(memory) {
       }
     }
     if (!stable && !preview) problems.push(`${source.name} has no published release.`);
-    const entry = async (release) => {
-      if (!release) return null;
-      const found = findAsset(release, source.setupPattern, source.name);
-      if (found.error) {
-        problems.push(found.error);
-        return null;
-      }
-      const url = downloadUrl(source.repository, release.tag_name, found.asset.name);
-      const sum = await checked(found.asset, url, source.expectedSigner, `${source.name} ${release.tag_name}`, memory);
-      return sum && releaseEntry(source.repository, release, found.asset, sum, windowsVersionFor(source, release.tag_name));
-    };
-    const stableEntry = await entry(stable);
-    const previewEntry = await entry(preview);
+    const stableEntry = await setupEntry(source, stable, memory);
+    const previewEntry = await setupEntry(source, preview, memory);
     // Extras (a portable copy, an add-on) come from the newest release that carries them; their SHA-256 is GitHub's own, checked by download.
     const extras = [];
     for (const x of source.extras ?? []) {
@@ -203,6 +238,8 @@ async function buildCatalog(memory) {
     built.icon = iconFileEntry(source);
     apps.push(built);
   }
+
+  const addOns = await buildAddOns(memory);
 
   // The hub's own newest release (its catalog release is not a version, so it never counts).
   let hub = null;
@@ -225,7 +262,10 @@ async function buildCatalog(memory) {
     say(`  (left out until it has an address: ${w.name})`);
     return false;
   });
-  return { format: 1, generated: stamp(), minimumHubVersion: sources.minimumHubVersion, hub, apps, web, comingSoon };
+  const catalog = { format: 1, generated: stamp(), minimumHubVersion: sources.minimumHubVersion, hub, apps, web, comingSoon };
+  // Only when there is one, so a catalog without add-ons is the same as before.
+  if (addOns.length) catalog.addOns = addOns;
+  return catalog;
 }
 
 function published() {

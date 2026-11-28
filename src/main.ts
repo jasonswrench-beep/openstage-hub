@@ -44,14 +44,19 @@ function stateOf(app: AppView): RowState {
   return { job: jobs.get(app.id) ?? null, problem: problems.get(app.id) ?? null, offline: isOffline(), queued };
 }
 
-/** The apps Update all does (installed, with a newer release), as the Rust side picks them (hub.rs batch_order). */
+/** The apps and add-ons Update all does (installed, with a newer release), as the Rust side picks them (hub.rs batch_order). */
 function updatable(v: View): AppView[] {
-  return v.apps.filter((a) => a.installed && a.update && a.offer && !a.needsNewerHub);
+  return [...v.apps, ...v.addOns].filter((a) => a.installed && a.update && a.offer && !a.needsNewerHub);
 }
 
-/** The apps Install all does: every one not installed that has a release to install here. */
+/** The apps Install all does: every one not installed that has a release to install here. Never an add-on: nobody gets one without choosing it. */
 function installable(v: View): AppView[] {
   return v.apps.filter((a) => !a.installed && a.offer && !a.needsNewerHub && !a.previewBlocked);
+}
+
+/** An app or add-on by id, for its name in what is announced. */
+function rowById(v: View | null, id: string): AppView | undefined {
+  return v ? [...v.apps, ...v.addOns].find((a) => a.id === id) : undefined;
 }
 
 function isOffline(): boolean {
@@ -74,6 +79,11 @@ function draw() {
   empty.hidden = hideApps || v.apps.length > 0;
   empty.textContent = emptyText(v);
 
+  const addOns = $("addons");
+  const keptAddOns = new Map([...addOns.children].map((li) => [(li as HTMLElement).dataset.id, li as HTMLElement]));
+  syncRows(addOns, hideApps ? [] : v.addOns.map((a) => appRow(a, stateOf(a), actions, keptAddOns.get(a.id))));
+  $("addons-section").hidden = hideApps || v.addOns.length === 0;
+
   $("web").replaceChildren(...(hideApps ? [] : v.web.map((w) => webRow(w, () => act("open_web", { id: w.id })))));
   $("web-section").hidden = hideApps || v.web.length === 0;
   $("soon").replaceChildren(...(hideApps ? [] : v.comingSoon.map(comingRow)));
@@ -81,9 +91,10 @@ function draw() {
 
   $("status").textContent = notice ?? statusLine(v, Date.now());
   // Drawing replaces the rows; put the focus back on the same control (ids are stable: main-<app>, more-<app>, banner-button). When that
-  // control has gone (Update all has finished, so its banner went), the focus goes to the Desktop heading, not to the top of the page.
+  // control has gone (Update all has finished, so its banner went), the focus goes to the Desktop heading, not to the top of the page. A row's
+  // main button that has gone (an add-on once installed has no Open) gives the focus to the same row's More button.
   if (focusedId) {
-    const again = document.getElementById(focusedId);
+    const again = document.getElementById(focusedId) ?? (focusedId.startsWith("main-") ? document.getElementById(`more-${focusedId.slice(5)}`) : null);
     if (again && !again.closest("[hidden]")) again.focus();
     else if (document.activeElement === document.body) $("desktop-heading").focus();
   }
@@ -264,7 +275,9 @@ function ask(title: string, words: string, yes: string, yesLabel: string, no: st
 function confirmUninstall(app: AppView) {
   ask(
     `Uninstall ${app.name}?`,
-    `This runs ${app.name}'s own uninstaller. Your documents and projects stay where they are.`,
+    app.addOn
+      ? `This runs ${app.name}'s own uninstaller. The apps that use it, and your documents and projects, stay where they are.`
+      : `This runs ${app.name}'s own uninstaller. Your documents and projects stay where they are.`,
     "Uninstall",
     `Uninstall ${app.name}`,
     "Keep it",
@@ -416,7 +429,7 @@ const SPOKEN: Record<string, string> = {
 
 void listen<JobEvent>("job", (e) => {
   const job = e.payload;
-  const name = job.id === "hub" ? brand.productName : (view?.apps.find((a) => a.id === job.id)?.name ?? job.id);
+  const name = job.id === "hub" ? brand.productName : (rowById(view, job.id)?.name ?? job.id);
   const before = jobs.get(job.id);
   if (job.stage === "done" || job.stage === "failed" || job.stage === "cancelled") {
     jobs.delete(job.id);
