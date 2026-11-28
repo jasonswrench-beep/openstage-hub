@@ -44,7 +44,7 @@ Permissive licences only (MIT, BSD, Apache 2.0, ISC). GPL and AGPL are refused. 
 ## Gotchas
 
 - Development switches (`--install`, `--print-view`, `--update-hub`, `HUB_CATALOG_DIR`, `HUB_REAL_LOCALAPPDATA`, `HUB_TEST_KEY`) sit directly under `#[cfg(debug_assertions)]` and are listed in `DEV_SWITCHES` in `tools/dev-switches.mjs`; `npm test` fails otherwise. An optimized program keeps no text of a `--` switch even when its code is there, so searching a built file for one proves nothing; only the `HUB_` names show.
-- Claude's shells see a private copy of AppData, so installed apps and installer trials cannot be checked from here. Jason runs installers from File Explorer.
+- The shells used for development here see a private copy of AppData, so installed apps and installer trials cannot be checked from here. Jason runs installers from File Explorer.
 - Hubs before 1.0.2 reinstall and update without `/UPDATE`, so a release with the same Windows version number as the installed one runs the old uninstaller first (some apps' uninstallers delete their settings). Until people have 1.0.2, check that before publishing a catalog.
 
 ## Working style
