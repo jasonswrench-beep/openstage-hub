@@ -108,7 +108,10 @@ export function stamp(date = new Date()) {
   return date.toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
-/** The catalog's apps entry, from the source facts in the brand's apps.json and the releases found. */
+/**
+ * The catalog's apps entry, from the source facts in the brand's apps.json and the releases found. An add-on (apps.json `addOns`) has no
+ * program file and carries its own facts in `addOn` instead.
+ */
 export function appEntry(source, stable, preview, extras) {
   const entry = {
     id: source.id,
@@ -124,18 +127,42 @@ export function appEntry(source, stable, preview, extras) {
     preview,
     extras,
   };
+  if (source.addOn) {
+    delete entry.programFile;
+    entry.addOn = { requiresGpuVendor: source.addOn.requiresGpuVendor, programDataFolder: source.addOn.programDataFolder, usedBy: source.addOn.usedBy ?? [] };
+  }
   if (source.quietUninstallSwitch) entry.quietUninstallSwitch = source.quietUninstallSwitch;
   if (source.minimumHubVersion) entry.minimumHubVersion = source.minimumHubVersion;
   return entry;
+}
+
+/**
+ * What would make every hub refuse an add-on's own facts (the same rules as src-tauri/src/catalog.rs check_add_on), in words, or null.
+ * Checked before anything is downloaded, so a mistake in apps.json never makes a catalog. The owner and signer are checked with the apps'.
+ */
+export function addOnProblem(source) {
+  const facts = source.addOn;
+  if (!facts) return "it has no addOn facts (requiresGpuVendor, programDataFolder, usedBy)";
+  if (source.programFile) return "an add-on has no programFile";
+  if (source.extras?.length) return "an add-on has no extras";
+  if (!/^[0-9A-Fa-f]{4}$/.test(facts.requiresGpuVendor ?? "")) return "its requiresGpuVendor is not a four-digit PCI vendor number";
+  const folder = facts.programDataFolder ?? "";
+  if (!/^[A-Za-z0-9 \-_.+()]{1,120}$/.test(folder) || folder.startsWith(".") || /[. ]$/.test(folder)) return "its programDataFolder is not one plain folder name";
+  const usedBy = facts.usedBy ?? [];
+  if (usedBy.length > 16 || !usedBy.every((u) => u.name?.trim() && u.installedAs?.trim() && /^[A-Za-z0-9 \-_.+()]{1,120}\.exe$/i.test(u.programFile ?? "") && !u.programFile.startsWith("."))) {
+    return "its usedBy names an app without a name, installedAs or a plain programFile";
+  }
+  return null;
 }
 
 /** The lines of the "what changed" table: one per app (and the hub), with the release before and now. */
 export function changes(before, after) {
   const rows = [];
   const say = (r) => (r ? r.version : "none");
-  const index = (c) => new Map((c?.apps ?? []).map((a) => [a.id, a]));
+  const entries = (c) => [...(c?.apps ?? []), ...(c?.addOns ?? [])];
+  const index = (c) => new Map(entries(c).map((a) => [a.id, a]));
   const old = index(before);
-  for (const app of after.apps) {
+  for (const app of entries(after)) {
     const was = old.get(app.id);
     for (const channel of ["stable", "preview"]) {
       const b = was?.[channel] ?? null;

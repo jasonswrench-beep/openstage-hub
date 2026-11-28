@@ -3,6 +3,7 @@
 //! - the per-user installed apps list (HKCU\...\Uninstall), which is how it knows what is installed, including apps installed before the hub;
 //! - the per-user start-up entry (HKCU\...\Run), for Start with Windows, which needs no administrator;
 //! - which programs are running, so it never installs over an open app;
+//! - which makers' graphics adapters the computer has, and an add-on's version file under %ProgramData%, for the add-ons;
 //! - opening a program, a folder or a web page.
 
 use std::path::{Path, PathBuf};
@@ -219,6 +220,77 @@ pub fn is_running(_folder: &Path, _program_file: &str) -> bool {
     false
 }
 
+/// The makers (PCI vendor numbers) of this computer's graphics adapters, from Windows' own list (DXGI), without the software one Windows always
+/// has. Asked once per run: it is local, sends nothing anywhere, and an adapter rarely comes or goes while the hub is open.
+pub fn gpu_vendors() -> &'static [u32] {
+    static VENDORS: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
+    VENDORS.get_or_init(read_gpu_vendors)
+}
+
+/// Whether one of the computer's graphics adapters is made by this maker ("10DE", as a catalog add-on names it).
+pub fn has_gpu_from(vendor_hex: &str) -> bool {
+    u32::from_str_radix(vendor_hex, 16).is_ok_and(|wanted| gpu_vendors().contains(&wanted))
+}
+
+#[cfg(windows)]
+fn read_gpu_vendors() -> Vec<u32> {
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE};
+    let mut out = Vec::new();
+    let Ok(factory) = (unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }) else { return out };
+    for index in 0.. {
+        let Ok(adapter) = (unsafe { factory.EnumAdapters1(index) }) else { break };
+        if let Ok(desc) = unsafe { adapter.GetDesc1() } {
+            if desc.Flags & (DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32) == 0 && !out.contains(&desc.VendorId) {
+                out.push(desc.VendorId);
+            }
+        }
+    }
+    out
+}
+
+#[cfg(not(windows))]
+fn read_gpu_vendors() -> Vec<u32> {
+    vec![]
+}
+
+/// %ProgramData% (C:\ProgramData), from Windows itself rather than the environment.
+#[cfg(windows)]
+pub fn program_data() -> Option<PathBuf> {
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{FOLDERID_ProgramData, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
+    unsafe {
+        let path = SHGetKnownFolderPath(&FOLDERID_ProgramData, KF_FLAG_DEFAULT, None).ok()?;
+        let text = path.to_string().ok();
+        CoTaskMemFree(Some(path.0 as *const _));
+        text.filter(|t| !t.is_empty()).map(PathBuf::from)
+    }
+}
+
+#[cfg(not(windows))]
+pub fn program_data() -> Option<PathBuf> {
+    None
+}
+
+/// The most an add-on's version file may be. It holds one small JSON object.
+const MOST_VERSION_FILE_BYTES: u64 = 4096;
+
+/// The version an add-on's version.json says is installed ({"version": "1.0.0", ...}), or nothing when there is no such file or it is not
+/// one: an add-on is taken to be installed only when this reads.
+pub fn read_version_file(path: &Path) -> Option<String> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > MOST_VERSION_FILE_BYTES {
+        return None;
+    }
+    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    let version = value.get("version")?.as_str()?.trim().trim_start_matches('v').to_string();
+    crate::version::key(&version).is_some().then_some(version)
+}
+
+/// An add-on's folder under %ProgramData%. The catalog's folder name has been checked to be one plain name (catalog.rs).
+pub fn add_on_folder(folder_name: &str) -> Option<PathBuf> {
+    program_data().map(|p| p.join(folder_name))
+}
+
 /// Asks Windows to open an address with the person's own browser, or a folder in File Explorer (the same as opening it from the Start menu).
 #[cfg(windows)]
 pub fn shell_open(target: &str) -> Result<(), String> {
@@ -280,6 +352,38 @@ mod tests {
         assert_eq!(find_installed(&list, "openstage author").unwrap().folder(), Some(PathBuf::from(r"C:\A")));
         assert_eq!(find_installed(&list, "OpenStage Capture Express").unwrap().folder(), Some(PathBuf::from(r"C:\P\CE")));
         assert!(find_installed(&list, "OpenStage").is_none(), "a name must match whole");
+    }
+
+    #[test]
+    fn an_add_ons_version_file_is_read_and_anything_else_is_not() {
+        let dir = std::env::temp_dir().join(format!("hub-version-file {}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("version.json");
+        let read = |text: &[u8]| {
+            std::fs::write(&file, text).unwrap();
+            read_version_file(&file)
+        };
+        assert_eq!(read(br#"{"version":"1.0.0","cuda":"12.4"}"#).as_deref(), Some("1.0.0"));
+        assert_eq!(read(br#"{ "version": "v1.2.0-beta.3" }"#).as_deref(), Some("1.2.0-beta.3"));
+        for bad in [&br#"{"version":"soon"}"#[..], br#"{"version":1}"#, br#"{}"#, b"not json", br#"["1.0.0"]"#] {
+            assert_eq!(read(bad), None, "{}", String::from_utf8_lossy(bad));
+        }
+        let big = format!(r#"{{"version":"1.0.0","pad":"{}"}}"#, "x".repeat(MOST_VERSION_FILE_BYTES as usize));
+        assert_eq!(read(big.as_bytes()), None, "too large to be a version file");
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(read_version_file(&file), None, "no file: not installed");
+        assert_eq!(read_version_file(&dir), None, "a folder is not a version file");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!has_gpu_from("zz"), "a maker's number that is not one matches nothing");
+    }
+
+    /// Prints this computer's graphics makers and %ProgramData%: cargo test -- --ignored --nocapture
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "reads this computer's graphics adapters"]
+    fn this_computers_graphics_makers_are_read() {
+        println!("graphics makers: {:04X?}, ProgramData: {:?}", gpu_vendors(), program_data());
+        assert!(program_data().is_some_and(|p| p.is_dir()));
     }
 
     /// Reads this computer's own list: cargo test -- --ignored --nocapture

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// One row per app, web link and coming app. Each desktop row has one main button whose label depends on the app's state, and a three-dot
-// menu for everything else. Every button names its app for screen readers ("Update OpenStage Author"); the round mark is decorative.
+// One row per app, add-on, web link and coming app. Each desktop row has one main button whose label depends on the app's state, and a
+// three-dot menu for everything else. An add-on's row also says what it is for, and has no Open (it is used by other apps). Every button names its app for screen readers ("Update OpenStage Author"); the round mark is decorative.
 import type { AppView, JobEvent, View } from "./types";
 import { bindMenuButton } from "./menus";
 
@@ -131,7 +131,9 @@ export function appRow(a: AppView, s: RowState, act: RowActions, keep?: HTMLElem
   const info = el("div", "info");
   const name = el("span", "name", a.name);
   const detail = el("span", "detail");
-  info.append(name, detail);
+  info.append(name);
+  if (a.addOn && a.description) info.append(el("span", "about", a.description));
+  info.append(detail);
 
   const main = el("button", "main-button");
   main.type = "button";
@@ -174,6 +176,10 @@ export function appRow(a: AppView, s: RowState, act: RowActions, keep?: HTMLElem
       main.setAttribute("aria-label", `Update ${a.name}`);
       mainAction = () => act.install(a);
     }
+  } else if (installed && a.addOn) {
+    // Nothing to open: the apps that use it find it themselves.
+    detail.textContent = `${installedText} installed`;
+    if (/-/.test(installed.version)) detail.append(previewTag());
   } else if (installed) {
     main.textContent = "Open";
     main.classList.add("quiet");
@@ -224,7 +230,7 @@ function moreMenu(a: AppView, s: RowState, act: RowActions): HTMLElement[] {
   const busy = !!s.job || s.queued;
   const entries: [string, string, boolean][] = [];
   const installed = !!a.installed;
-  if (installed) entries.push(["open", `Open`, a.installed!.folderKnown]);
+  if (installed && !a.addOn) entries.push(["open", `Open`, a.installed!.folderKnown]);
   // An app listed before its first release has no page to show yet (its repository may still be private).
   if (installed || a.offer) entries.push(["whatsNew", "What's new", true]);
   if (installed) entries.push(["folder", "Open install folder", a.installed!.folderKnown]);

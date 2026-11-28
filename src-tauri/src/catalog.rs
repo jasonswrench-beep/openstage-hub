@@ -32,6 +32,10 @@ pub struct Catalog {
     pub web: Vec<WebLink>,
     #[serde(default)]
     pub coming_soon: Vec<ComingSoon>,
+    /// Optional add-ons that other apps use (the GPU Voice Pack), shown in a section of their own and only on a computer they suit. Hubs
+    /// before 1.0.2 do not read this list, so they never show an add-on.
+    #[serde(default)]
+    pub add_ons: Vec<App>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -46,7 +50,8 @@ pub struct App {
     pub repository: String,
     /// The name Windows lists in installed apps (DisplayName in the per-user uninstall list).
     pub installed_as: String,
-    /// The program's file name inside its install folder.
+    /// The program's file name inside its install folder. An add-on has none.
+    #[serde(default)]
     pub program_file: String,
     /// The installer's switches for an install that asks no questions but shows its own progress bar.
     pub quiet_switch: Vec<String>,
@@ -62,11 +67,39 @@ pub struct App {
     pub extras: Vec<Extra>,
     #[serde(default)]
     pub minimum_hub_version: Option<String>,
+    /// Only for an entry of the catalog's add-ons list: what makes it an add-on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub add_on: Option<AddOn>,
 }
 
 fn default_uninstall_switch() -> Vec<String> {
     vec!["/S".into()]
 }
+
+/// What an add-on has instead of a program: the graphics it needs, the folder its version file is in, and the apps that use it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AddOn {
+    /// Shown only when one of the computer's graphics adapters is made by this maker: its PCI vendor number, four hex digits ("10DE").
+    pub requires_gpu_vendor: String,
+    /// Its folder under %ProgramData% ("GPU Voice Pack"), whose version.json says which release is installed.
+    pub program_data_folder: String,
+    /// The apps that use it. None of them may be open while it is installed, updated or removed; the hub waits, and never closes one.
+    #[serde(default)]
+    pub used_by: Vec<UsedBy>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct UsedBy {
+    pub name: String,
+    /// The name Windows lists the app as, so its install folder is known.
+    pub installed_as: String,
+    pub program_file: String,
+}
+
+/// The most apps one add-on may name as using it.
+pub const MOST_USED_BY: usize = 16;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Mark {
@@ -197,53 +230,13 @@ pub fn validate(c: &Catalog) -> Result<(), String> {
     if let Some(hub) = &c.hub {
         check_release(hub, &crate::brand::brand().repository).or_else(|w| bad(format!("the hub's own release: {w}")))?;
     }
+    // An app and an add-on never share an id: every command finds what it acts on by id alone.
     let mut ids = std::collections::HashSet::new();
     for app in &c.apps {
-        if !plain_id(&app.id) || !ids.insert(app.id.clone()) {
-            return bad(format!("app id {:?}", app.id));
-        }
-        let what = |w: &str| format!("{}: {w}", app.id);
-        if app.name.trim().is_empty() || app.installed_as.trim().is_empty() {
-            return bad(what("its name"));
-        }
-        if !plain_repository(&app.repository) {
-            return bad(what("its repository"));
-        }
-        // The trust anchors are in the program, not the catalog: a stolen catalog key alone cannot make the hub run someone else's file.
-        if !crate::brand::brand().owns(&app.repository) {
-            return bad(what("its repository's owner"));
-        }
-        if !plain_program_file(&app.program_file) {
-            return bad(what("its program file"));
-        }
-        if app.quiet_switch.is_empty() || !app.quiet_switch.iter().chain(&app.quiet_uninstall_switch).all(|s| plain_switch(s)) {
-            return bad(what("its installer switches"));
-        }
-        if !app.expected_signer.trim().eq_ignore_ascii_case(crate::brand::brand().expected_signer.trim()) {
-            return bad(what("its signer"));
-        }
-        if !(1..=2).contains(&app.mark.letters.chars().count()) || !app.mark.letters.chars().all(|ch| ch.is_alphanumeric()) || !hex_color(&app.mark.color) {
-            return bad(what("its mark"));
-        }
-        if app.mark.icon.as_deref().is_some_and(|i| !icon_ok(i)) {
-            return bad(what("its icon"));
-        }
-        if let Some(min) = &app.minimum_hub_version {
-            if version::key(min).is_none() {
-                return bad(what("its minimum hub version"));
-            }
-        }
-        for r in app.stable.iter().chain(app.preview.iter()) {
-            check_release(r, &app.repository).or_else(|w| bad(what(&w)))?;
-        }
-        if app.stable.as_ref().is_some_and(|s| version::is_preview(&s.version)) {
-            return bad(what("its stable release is a preview"));
-        }
-        for x in &app.extras {
-            if !in_releases(&x.url, &app.repository) || !sha256_text(&x.sha256) || !plain_file_name(&x.file_name) || x.size == 0 {
-                return bad(what(&format!("the extra download {}", x.name)));
-            }
-        }
+        check_entry(app, false, &mut ids).or_else(bad)?;
+    }
+    for add_on in &c.add_ons {
+        check_entry(add_on, true, &mut ids).or_else(bad)?;
     }
     for s in &c.coming_soon {
         if !plain_id(&s.id) || s.mark.as_ref().is_some_and(|m| !hex_color(&m.color) || m.letters.chars().count() > 2 || m.icon.as_deref().is_some_and(|i| !icon_ok(i))) {
@@ -254,6 +247,75 @@ pub fn validate(c: &Catalog) -> Result<(), String> {
         if !plain_id(&w.id) || !w.url.starts_with("https://") || w.url.contains(char::is_whitespace) || w.url.len() > 400 {
             return bad(format!("web link {:?}", w.id));
         }
+    }
+    Ok(())
+}
+
+/// One entry of the apps list (`add_on` false) or of the add-ons list (true), or what is wrong with it.
+fn check_entry(app: &App, add_on: bool, ids: &mut std::collections::HashSet<String>) -> Result<(), String> {
+    if !plain_id(&app.id) || !ids.insert(app.id.clone()) {
+        return Err(format!("{} id {:?}", if add_on { "add-on" } else { "app" }, app.id));
+    }
+    let what = |w: &str| format!("{}: {w}", app.id);
+    if app.name.trim().is_empty() || app.installed_as.trim().is_empty() {
+        return Err(what("its name"));
+    }
+    if !plain_repository(&app.repository) {
+        return Err(what("its repository"));
+    }
+    // The trust anchors are in the program, not the catalog: a stolen catalog key alone cannot make the hub run someone else's file.
+    if !crate::brand::brand().owns(&app.repository) {
+        return Err(what("its repository's owner"));
+    }
+    match (&app.add_on, add_on) {
+        (None, false) if plain_program_file(&app.program_file) => {}
+        (Some(facts), true) if app.program_file.is_empty() && app.extras.is_empty() => check_add_on(facts).map_err(|w| what(&w))?,
+        _ => return Err(what(if add_on { "what makes it an add-on" } else { "its program file" })),
+    }
+    if app.quiet_switch.is_empty() || !app.quiet_switch.iter().chain(&app.quiet_uninstall_switch).all(|s| plain_switch(s)) {
+        return Err(what("its installer switches"));
+    }
+    if !app.expected_signer.trim().eq_ignore_ascii_case(crate::brand::brand().expected_signer.trim()) {
+        return Err(what("its signer"));
+    }
+    if !(1..=2).contains(&app.mark.letters.chars().count()) || !app.mark.letters.chars().all(|ch| ch.is_alphanumeric()) || !hex_color(&app.mark.color) {
+        return Err(what("its mark"));
+    }
+    if app.mark.icon.as_deref().is_some_and(|i| !icon_ok(i)) {
+        return Err(what("its icon"));
+    }
+    if let Some(min) = &app.minimum_hub_version {
+        if version::key(min).is_none() {
+            return Err(what("its minimum hub version"));
+        }
+    }
+    for r in app.stable.iter().chain(app.preview.iter()) {
+        check_release(r, &app.repository).map_err(|w| what(&w))?;
+    }
+    if app.stable.as_ref().is_some_and(|s| version::is_preview(&s.version)) {
+        return Err(what("its stable release is a preview"));
+    }
+    for x in &app.extras {
+        if !in_releases(&x.url, &app.repository) || !sha256_text(&x.sha256) || !plain_file_name(&x.file_name) || x.size == 0 {
+            return Err(what(&format!("the extra download {}", x.name)));
+        }
+    }
+    Ok(())
+}
+
+/// An add-on's own facts: a maker's number, a plain folder name directly under %ProgramData%, and apps named as the apps list names them.
+fn check_add_on(facts: &AddOn) -> Result<(), String> {
+    if facts.requires_gpu_vendor.len() != 4 || !facts.requires_gpu_vendor.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("the graphics it needs".into());
+    }
+    let folder = &facts.program_data_folder;
+    if !plain_file_name(folder) || folder.ends_with('.') || folder.ends_with(' ') {
+        return Err("its folder".into());
+    }
+    if facts.used_by.len() > MOST_USED_BY
+        || !facts.used_by.iter().all(|u| !u.name.trim().is_empty() && !u.installed_as.trim().is_empty() && plain_program_file(&u.program_file))
+    {
+        return Err("the apps that use it".into());
     }
     Ok(())
 }
@@ -381,11 +443,27 @@ pub mod tests {
             preview: preview.map(|v| release(&repo, v)),
             extras: vec![],
             minimum_hub_version: None,
+            add_on: None,
         }
     }
 
+    /// An add-on as the catalog has it: used by two apps, in a folder under %ProgramData%, for one maker's graphics.
+    pub fn add_on(id: &str, stable: Option<&str>) -> App {
+        let mut a = app(id, stable, None);
+        a.program_file = String::new();
+        a.add_on = Some(AddOn {
+            requires_gpu_vendor: "10DE".into(),
+            program_data_folder: "GPU Voice Pack".into(),
+            used_by: vec![
+                UsedBy { name: "App a".into(), installed_as: "App a".into(), program_file: "a.exe".into() },
+                UsedBy { name: "App b".into(), installed_as: "App b".into(), program_file: "b.exe".into() },
+            ],
+        });
+        a
+    }
+
     pub fn catalog(apps: Vec<App>) -> Catalog {
-        Catalog { format: 1, generated: "2026-11-15T18:04:00Z".into(), minimum_hub_version: None, hub: None, apps, web: vec![], coming_soon: vec![] }
+        Catalog { format: 1, generated: "2026-11-15T18:04:00Z".into(), minimum_hub_version: None, hub: None, apps, web: vec![], coming_soon: vec![], add_ons: vec![] }
     }
 
     #[test]
@@ -443,6 +521,47 @@ pub mod tests {
         let mut web = good.clone();
         web.web.push(WebLink { id: "site".into(), name: "Site".into(), description: String::new(), url: "javascript:alert(1)".into() });
         assert!(validate(&web).is_err());
+    }
+
+    #[test]
+    fn an_add_on_is_checked_as_an_app_is_and_its_own_facts_too() {
+        let mut good = catalog(vec![app("prismqda", Some("0.1.1"), None)]);
+        good.add_ons.push(add_on("gpu-voice-pack", Some("1.0.0")));
+        assert_eq!(validate(&good), Ok(()));
+        assert_eq!(parse(&serde_json::to_vec(&good).unwrap()).unwrap(), good);
+        // A catalog from before add-ons existed still reads, with none.
+        assert!(parse(br#"{"format":1,"generated":"2026-11-15T18:04:00Z"}"#).unwrap().add_ons.is_empty());
+
+        let spoil = |f: &dyn Fn(&mut App)| {
+            let mut c = good.clone();
+            f(&mut c.add_ons[0]);
+            validate(&c).is_err()
+        };
+        let facts = |f: &dyn Fn(&mut AddOn)| spoil(&|a| f(a.add_on.as_mut().unwrap()));
+        // The same rules as an app's: its own repository's releases, the brand's owner and signer.
+        assert!(spoil(&|a| a.stable.as_mut().unwrap().url = "https://example.org/Setup.exe".into()));
+        assert!(spoil(&|a| a.repository = "someone/gpu-voice-pack".into()));
+        assert!(spoil(&|a| a.expected_signer = "Someone Else".into()));
+        assert!(spoil(&|a| a.quiet_switch = vec!["& calc".into()]));
+        // And its own: no program, no extras, a maker's number, a plain folder name, plain program files for the apps that use it.
+        assert!(spoil(&|a| a.add_on = None));
+        assert!(spoil(&|a| a.program_file = "pack.exe".into()));
+        assert!(spoil(&|a| a.extras.push(Extra { name: "x".into(), description: String::new(), file_name: "x.zip".into(), url: String::new(), sha256: "ab".repeat(32), size: 1 })));
+        assert!(facts(&|f| f.requires_gpu_vendor = "NVDA".into()));
+        assert!(facts(&|f| f.requires_gpu_vendor = "10DE0".into()));
+        for folder in ["", "..", "..\\Windows", "a/b", "C:\\x", ".hidden", "trailing.", "trailing "] {
+            assert!(facts(&|f| f.program_data_folder = folder.into()), "{folder:?}");
+        }
+        assert!(facts(&|f| f.used_by[0].program_file = "..\\cmd.exe".into()));
+        assert!(facts(&|f| f.used_by[0].installed_as = " ".into()));
+        assert!(facts(&|f| f.used_by = vec![f.used_by[0].clone(); MOST_USED_BY + 1]));
+        // An app entry may not be an add-on, and an add-on may not share an app's id.
+        let mut mixed = good.clone();
+        mixed.apps[0].add_on = good.add_ons[0].add_on.clone();
+        assert!(validate(&mixed).is_err());
+        let mut clash = good.clone();
+        clash.add_ons[0].id = "prismqda".into();
+        assert!(validate(&clash).is_err());
     }
 
     #[test]

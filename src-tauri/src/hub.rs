@@ -73,8 +73,11 @@ impl Hub {
         self.saved.lock().unwrap().settings.clone()
     }
 
+    /// An app, or an add-on that suits this computer, by id.
     pub fn app(&self, id: &str) -> Option<App> {
-        self.catalog.lock().unwrap().as_ref()?.apps.iter().find(|a| a.id == id && !self.policy.hides(&a.id)).cloned()
+        let catalog = self.catalog.lock().unwrap();
+        let c = catalog.as_ref()?;
+        c.apps.iter().chain(c.add_ons.iter().filter(|a| suits_this_computer(a))).find(|a| a.id == id && !self.policy.hides(&a.id)).cloned()
     }
 
     /// The release the hub would install now for this app.
@@ -116,11 +119,14 @@ impl Hub {
         let needs_newer_hub = catalog.as_ref().is_some_and(|c| catalog::needs_newer_hub(c, HUB_VERSION));
         let previews_allowed = self.policy.previews_allowed();
 
-        let mut apps = Vec::new();
+        let (mut apps, mut add_ons) = (Vec::new(), Vec::new());
         let (mut web, mut coming_soon) = (Vec::new(), Vec::new());
         if let Some(c) = &catalog {
             for app in c.apps.iter().filter(|a| !self.policy.hides(&a.id)) {
                 apps.push(app_view(app, &installed, &saved, previews_allowed));
+            }
+            for add_on in c.add_ons.iter().filter(|a| !self.policy.hides(&a.id) && suits_this_computer(a)) {
+                add_ons.push(app_view(add_on, &installed, &saved, previews_allowed));
             }
             web = c.web.clone();
             coming_soon = c.coming_soon.clone();
@@ -130,7 +136,7 @@ impl Hub {
             .and_then(|c| c.hub.clone())
             .filter(|h| version::newer(&h.version, HUB_VERSION))
             .map(|h| HubUpdate { version: h.version, size: h.size });
-        let updates_ready = apps.iter().filter(|a| a.update).count();
+        let updates_ready = apps.iter().chain(&add_ons).filter(|a| a.update).count();
         View {
             hub_version: HUB_VERSION.to_string(),
             catalog_date: catalog.as_ref().map(|c| c.generated.clone()),
@@ -141,6 +147,7 @@ impl Hub {
             hub_update,
             just_updated: self.just_updated.lock().unwrap().clone(),
             apps,
+            add_ons,
             web,
             coming_soon,
             updates_ready,
@@ -189,7 +196,8 @@ pub fn batch_order(apps: &[AppView], kind: &str) -> Vec<String> {
             && !a.needs_newer_hub
             && match kind {
                 "update" => a.installed.is_some() && a.update,
-                "install" => a.installed.is_none() && !a.preview_blocked,
+                // Install all never includes an add-on, a large download nobody chose. Update all does, once it is installed.
+                "install" => a.installed.is_none() && !a.preview_blocked && !a.add_on,
                 _ => false,
             }
     };
@@ -210,6 +218,8 @@ pub struct View {
     pub hub_update: Option<HubUpdate>,
     pub just_updated: Option<String>,
     pub apps: Vec<AppView>,
+    /// The add-ons that suit this computer, shown in their own section (none on a computer without the graphics they need).
+    pub add_ons: Vec<AppView>,
     pub web: Vec<WebLink>,
     pub coming_soon: Vec<ComingSoon>,
     pub updates_ready: usize,
@@ -219,6 +229,13 @@ pub struct View {
     pub jobs: Vec<String>,
     pub batch: Option<BatchView>,
     pub repository: String,
+}
+
+impl View {
+    /// Every row Update all can work through: the apps, then the add-ons.
+    pub fn rows(&self) -> Vec<AppView> {
+        self.apps.iter().chain(&self.add_ons).cloned().collect()
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -256,6 +273,8 @@ pub struct AppView {
     /// An app with only preview releases, on a computer whose policy turned previews off.
     pub preview_blocked: bool,
     pub extras: Vec<ExtraView>,
+    /// An add-on (the GPU Voice Pack): it has nothing to open, and its description is shown under its name.
+    pub add_on: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -304,17 +323,25 @@ pub fn is_update(offer: &Release, installed: &str, exact: bool) -> bool {
 }
 
 pub fn app_view(app: &App, installed: &[Installed], saved: &Saved, previews_allowed: bool) -> AppView {
+    let installed_view = match &app.add_on {
+        None => system::find_installed(installed, &app.installed_as).map(|e| {
+            let (version, exact) = installed_version(e, saved.installed.get(&app.id));
+            InstalledView { version, exact, folder_known: e.folder().is_some() }
+        }),
+        // An add-on's version file has its whole version, so it is always exact.
+        Some(_) => add_on_version(app).map(|version| InstalledView { version, exact: true, folder_known: true }),
+    };
+    let running = open_now(app, installed).is_some();
+    view_of(app, installed_view, running, saved, previews_allowed)
+}
+
+/// A row's view from what is known of the app on this computer.
+fn view_of(app: &App, installed_view: Option<InstalledView>, running: bool, saved: &Saved, previews_allowed: bool) -> AppView {
     let offer = catalog::offer(app, saved.settings.offer_previews, previews_allowed);
-    let entry = system::find_installed(installed, &app.installed_as);
-    let installed_view = entry.map(|e| {
-        let (version, exact) = installed_version(e, saved.installed.get(&app.id));
-        InstalledView { version, exact, folder_known: e.folder().is_some() }
-    });
     let update = match (offer, &installed_view) {
         (Some(o), Some(i)) => is_update(o, &i.version, i.exact),
         _ => false,
     };
-    let running = entry.and_then(|e| e.folder()).is_some_and(|f| system::is_running(&f, &app.program_file));
     AppView {
         id: app.id.clone(),
         name: app.name.clone(),
@@ -334,6 +361,38 @@ pub fn app_view(app: &App, installed: &[Installed], saved: &Saved, previews_allo
             .enumerate()
             .map(|(index, x)| ExtraView { index, name: x.name.clone(), description: x.description.clone(), size: x.size })
             .collect(),
+        add_on: app.add_on.is_some(),
+    }
+}
+
+/// Whether an entry is for this computer: every app is; an add-on only when one of its graphics adapters is by the maker the add-on needs.
+pub fn suits_this_computer(app: &App) -> bool {
+    app.add_on.as_ref().is_none_or(|f| system::has_gpu_from(&f.requires_gpu_vendor))
+}
+
+/// The version an add-on's version.json (in its folder under %ProgramData%) says is installed. Nothing for an app, or when it is not installed.
+pub fn add_on_version(app: &App) -> Option<String> {
+    let folder = system::add_on_folder(&app.add_on.as_ref()?.program_data_folder)?;
+    system::read_version_file(&folder.join("version.json"))
+}
+
+/// Where an app or add-on is installed: the folder Windows lists for an app, the add-on's own folder under %ProgramData%.
+pub fn install_folder(app: &App, installed: &[Installed]) -> Option<PathBuf> {
+    match &app.add_on {
+        None => system::find_installed(installed, &app.installed_as).and_then(|e| e.folder()),
+        Some(f) => system::add_on_folder(&f.program_data_folder),
+    }
+}
+
+/// The name of the program that must be closed before this app or add-on is installed, updated or removed, if one is open now: the app itself,
+/// or for an add-on the first of the apps that use it. The hub waits for it; it never closes one.
+pub fn open_now(app: &App, installed: &[Installed]) -> Option<String> {
+    let open = |installed_as: &str, program_file: &str| {
+        system::find_installed(installed, installed_as).and_then(|e| e.folder()).is_some_and(|f| system::is_running(&f, program_file))
+    };
+    match &app.add_on {
+        None => open(&app.installed_as, &app.program_file).then(|| app.name.clone()),
+        Some(f) => f.used_by.iter().find(|u| open(&u.installed_as, &u.program_file)).map(|u| u.name.clone()),
     }
 }
 
@@ -503,6 +562,26 @@ mod tests {
         let mut unreleased = app_view(&app("y", None, Some("0.1.0")), &[], &Saved::default(), true);
         unreleased.offer = None;
         assert!(batch_order(&[none, unreleased], "install").is_empty());
+    }
+
+    #[test]
+    fn an_add_on_is_known_by_its_version_file_and_install_all_leaves_it_out() {
+        use crate::catalog::tests::add_on;
+        let pack = add_on("gpu-voice-pack", Some("1.1.0"));
+        let saved = Saved::default();
+        let fresh = view_of(&pack, None, false, &saved, true);
+        assert!(fresh.add_on && fresh.installed.is_none());
+        assert_eq!(fresh.offer.as_ref().unwrap().version, "1.1.0");
+        let at = |v: &str| Some(InstalledView { version: v.into(), exact: true, folder_known: true });
+        assert!(view_of(&pack, at("1.0.0"), false, &saved, true).update, "the version file is exact: 1.0.0 to 1.1.0");
+        assert!(!view_of(&pack, at("1.1.0"), false, &saved, true).update);
+        // Install all is for the apps; Update all takes an installed add-on with them.
+        let rows = vec![app_view(&app("x", None, Some("0.1.0-alpha.5")), &[], &saved, true), fresh];
+        assert_eq!(batch_order(&rows, "install"), ["x"]);
+        assert_eq!(batch_order(&[view_of(&pack, at("1.0.0"), false, &saved, true)], "update"), ["gpu-voice-pack"]);
+        // The apps that use it are looked for where Windows lists them; one listed in a folder where nothing runs is not open.
+        assert!(open_now(&pack, &[entry("App a", "0.1.0")]).is_none());
+        assert!(suits_this_computer(&app("x", None, None)), "every app suits every computer");
     }
 
     #[test]

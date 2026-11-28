@@ -285,6 +285,13 @@ h2 {
   overflow-wrap: anywhere;
 }
 
+/* What an add-on is for, under its name. */
+.about {
+  color: var(--muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
 .detail.problem {
   color: var(--danger);
 }

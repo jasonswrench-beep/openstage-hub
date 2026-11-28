@@ -125,7 +125,7 @@ pub fn refresh(app: &AppHandle, view: &View) {
 fn unannounced(hub: &Hub, view: &View) -> Vec<(String, String)> {
     let saved = hub.saved.lock().unwrap();
     let mut out = Vec::new();
-    for a in view.apps.iter().filter(|a| a.update) {
+    for a in view.apps.iter().chain(&view.add_ons).filter(|a| a.update) {
         if let Some(o) = &a.offer {
             let key = format!("{}@{}", a.id, o.version);
             if !saved.announced.contains(&key) {

@@ -189,7 +189,7 @@ pub fn start_all(app: AppHandle, hub: HubState<'_>, kind: String) -> Result<(), 
         return Err(why);
     }
     let view = hub.view();
-    let order = crate::hub::batch_order(&view.apps, &kind);
+    let order = crate::hub::batch_order(&view.rows(), &kind);
     let hub_last = kind == "update" && newer_hub_release(&hub).is_some();
     if order.is_empty() && !hub_last {
         return Err(if kind == "update" { "Everything is up to date." } else { "Every app is installed." }.into());
@@ -269,7 +269,7 @@ fn batch_step(app: &AppHandle, hub: &Hub, id: &str, kind: &str, stop: &AtomicBoo
             std::thread::sleep(Duration::from_millis(400));
             continue;
         }
-        let apps = hub.view().apps;
+        let apps = hub.view().rows();
         if !crate::hub::batch_order(&apps, kind).iter().any(|w| w == id) {
             return Some(crate::hub::in_place(&apps, id, kind));
         }
@@ -326,7 +326,11 @@ pub fn uninstall(app: AppHandle, hub: HubState<'_>, id: String) -> Result<(), St
         id,
         Box::new(move |hub: &Hub, cancel: &AtomicBool, report: &dyn Fn(JobEvent)| {
             jobs::uninstall(hub, &entry, cancel, report)?;
-            Ok(format!("{} was removed. Its documents and projects are where they were.", entry.name))
+            Ok(if entry.add_on.is_some() {
+                format!("{} was removed.", entry.name)
+            } else {
+                format!("{} was removed. Its documents and projects are where they were.", entry.name)
+            })
         }),
     )
 }
@@ -334,6 +338,9 @@ pub fn uninstall(app: AppHandle, hub: HubState<'_>, id: String) -> Result<(), St
 /// Opens an installed app from the folder Windows recorded. It never waits on the network.
 pub fn open_installed(hub: &Hub, id: &str) -> Result<(), String> {
     let entry = hub.app(id).ok_or("That app is not in the catalog.")?;
+    if entry.add_on.is_some() {
+        return Err(format!("{} is used by other apps; it has nothing to open itself.", entry.name));
+    }
     let list = system::installed_apps();
     let folder = system::find_installed(&list, &entry.installed_as)
         .and_then(|e| e.folder())
@@ -353,8 +360,7 @@ pub fn open_app(hub: HubState<'_>, id: String) -> Result<(), String> {
 #[tauri::command]
 pub fn open_folder(hub: HubState<'_>, id: String) -> Result<(), String> {
     let entry = hub.app(&id).ok_or("That app is not in the catalog.")?;
-    let list = system::installed_apps();
-    let folder = system::find_installed(&list, &entry.installed_as).and_then(|e| e.folder()).ok_or("Windows does not list its install folder.")?;
+    let folder = crate::hub::install_folder(&entry, &system::installed_apps()).ok_or("Windows does not list its install folder.")?;
     if !folder.is_dir() {
         return Err("The install folder Windows lists is not there.".into());
     }
