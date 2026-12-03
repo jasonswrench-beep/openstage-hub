@@ -49,7 +49,8 @@
     },
     {
       "id": "openexplainer",
-      "name": "OpenExplainer",
+      "name": "OpenStage Capture",
+      "_name": "Shown as OpenStage Capture from Suite 1.0 (Jason's choice, 2026-12-02). Its repository, release files and the name Windows lists (installedAs) are still OpenExplainer, so only the name the hub shows changes.",
       "mark": { "letters": "ex", "color": "#6B5BD2", "icon": "icons/openexplainer.png" },
       "description": "Still-image tutorials and how-to books",
       "repository": "jasonswrench-beep/OpenExplainer",
