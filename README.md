@@ -4,7 +4,7 @@
 
 [Roadmap & Feature Requests](https://app.productbridge.io/widget/784db895-cb64-45f4-9bde-4645df4aa083?tab=roadmap)
 
-One small Windows program that lists every app in the OpenStage suite and installs, updates and opens each one from its signed GitHub release.
+One small program, for Windows and for Apple silicon Macs, that lists every app in the OpenStage suite and installs, updates and opens each one from its signed GitHub release.
 
 - **No account.** Nothing to sign in to, and nothing about you or your computer is ever sent anywhere.
 - **Stays out of the way.** It does not start with Windows unless you ask it to, and it never installs anything without your click.
@@ -22,6 +22,8 @@ Each app has one button: **Install**, **Open**, **Update**, **Cancel** while it 
 Offline, the hub still lists every app from the last catalog it fetched, and Open still works.
 
 Settings: Offer preview versions, Start with Windows, Keep running in the tray, Check once a day while in the tray, and About.
+
+On a Mac, download `OpenStage-Hub-<version>-mac-apple-silicon.dmg`, open it and drag the hub to Applications. It lists the same apps: those with a Mac version install and update from their signed, notarized disk images, and the rest show under Coming soon until they have one. The settings read Open at login and Keep running in the menu bar.
 
 ## For college IT staff
 

@@ -1,11 +1,18 @@
 {
-  "_about": "For tests/catalog-lib.test.mjs only: setup file names each app's releases have used (as GitHub showed them on 2026-11-15; Prism Transcribe and Prism Survey on 2026-11-18; each app's Suite 1.0 release added on 2026-12-02), which its setupPattern in apps.json must match, and files that must not match.",
+  "_about": "For tests/catalog-lib.test.mjs only: setup file names each app's releases have used (as GitHub showed them on 2026-11-15; Prism Transcribe and Prism Survey on 2026-11-18; each app's Suite 1.0 release added on 2026-12-02), which its setupPattern in apps.json must match, and files that must not match. macImages: the Mac disk images each Mac app's releases have (2026-12-06), which its mac.setupPattern must match.",
   "setups": {
     "prismqda": ["PrismQDA_1.0.0_x64-setup.exe", "PrismQDA_0.1.0-beta.1_x64-setup.exe"],
     "prismstatistics": ["PrismStatistics_1.0.0_x64-setup.exe", "PrismStatistics_0.1.0_x64-setup.exe"],
     "prism-reference-manager": ["Prism-Reference-Manager-1.0.0-setup.exe", "Prism-Reference-Manager-0.1.2-setup.exe", "Prism-Reference-Manager-0.1.0-setup.exe"],
     "prism-transcribe": ["Prism-Transcribe_1.0.0_x64-setup.exe", "Prism-Transcribe_0.1.0-alpha.1_x64-setup.exe"],
     "prismsurvey": ["Prism.Survey_1.0.0_x64-setup.exe", "Prism.Survey_0.1.0_x64-setup.exe", "Prism Survey_0.1.0_x64-setup.exe"]
+  },
+  "macImages": {
+    "prismqda": ["PrismQDA-1.0.1-mac-apple-silicon.dmg"],
+    "prismstatistics": ["PrismStatistics-1.0.1-mac-apple-silicon.dmg"],
+    "prism-reference-manager": ["Prism-Reference-Manager-1.0.1-mac-apple-silicon.dmg"],
+    "prism-transcribe": ["Prism-Transcribe-1.0.1-mac-apple-silicon.dmg"],
+    "prismsurvey": ["Prism-Survey-1.0.1-mac-apple-silicon.dmg"]
   },
   "notSetups": ["PrismQDA_0.1.0-beta.1_portable.zip", "Prism-Reference-Manager-0.1.2-portable.zip", "Prism-Reference-Manager-0.1.2-browser-capture.zip", "Prism-Transcribe_0.1.0-alpha.1_x64-setup.exe.sha256.txt", "Prism.Survey_0.1.0_x64-setup.exe.sha256.txt", "PrismQDA_1.0.0_portable.zip", "Prism-Reference-Manager-1.0.0-portable.zip", "Prism-Reference-Manager-1.0.0-browser-capture.zip", "Prism-Reference-Manager-1.0.0-setup.exe.sig", "SHA256SUMS-1.0.0.txt", "latest.json", "previous.json"]
 }

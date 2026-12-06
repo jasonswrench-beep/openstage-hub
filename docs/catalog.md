@@ -39,9 +39,12 @@ It needs Node.js and the GitHub command line (`gh`), signed in as the owner. Che
 | `minimumHubVersion` | Only if this entry needs a newer hub |
 | `listedBeforeRelease` | For an app about to come out (OpenStage Studio and OpenStage Package Doctor, Jason's choice on 2026-11-17): a Desktop row now, reading "No release yet" with no Install button and no What's new, until its repository is public and has a published release; from then on its release is listed and Install appears, with no change to this file |
 | `comingSoonUntilReleased` | For an app still being made: listed under Coming soon, with its mark, until its repository is public and has a published release; from then on it is a Desktop row like the others, with no change to this file |
+| `mac` | Only for an app with a Mac version: `bundleId` (the app's bundle identifier, which the installed app and its signature must have), `appName` (its folder name in Applications, such as `OpenAssess.app`) and `setupPattern` (a regular expression matching exactly one file of a release: its Apple silicon disk image, `<Name>-<version>-mac-apple-silicon.dmg`). The script takes the image's SHA-256 from GitHub and checks it against the `.sha256` file published beside the image; when either is missing it downloads the image and computes it. A release without a matching image has no Mac version, and an app with no Mac release at all shows under Coming soon on a Mac |
 | `hiddenUntilRepositoryExists` | For a planned app whose repository has not been made yet (OpenStage Rehearse): left out of the catalog altogether until the repository exists (private is enough). Used with `comingSoonUntilReleased`, so it then shows under Coming soon until it is released |
 
 At the top of the file, `alsoPublishIconFiles` (OpenStage only, for now) also publishes each PNG icon as a separate file beside the catalog, named in the app's `icon` entry, the way OpenStage Hub 1.0.1 reads icons; newer hubs ignore it.
+
+The `hub` entry names the hub's own repository and its Windows `setupPattern`, and `macPattern` for the hub's Mac image.
 
 `web` lists the Web section (an entry with an empty `url` is left out until it has one), and `comingSoon` the Coming soon section.
 
@@ -125,6 +128,8 @@ Named in the brand file (`catalog.file`): `openstage-catalog.json` for OpenStage
   "addOns": []
 }
 ```
+
+An app with a Mac version also has a `mac` entry: `bundleId`, `appName`, and `stable` and `preview` releases, each with `version`, `url` (a `.dmg` in the app's own releases), `sha256`, `size` and `releasePage`. The hub's own Mac image is in `hubMac`, with the same fields. Windows hubs ignore both. A Mac hub uses only these: an app's Windows releases and extras are never offered there, an app without a Mac release is shown under Coming soon, add-ons are not listed, and `hubMac` is its own update.
 
 A new field can be added without breaking older hubs (they ignore what they do not know). OpenStage Hub 1.0.1 reads icons from the separate `apps[].icon` file entry, not `mark.icon`, which is why OpenStage's catalog carries both for now. A change older hubs would misread raises `format` or `minimumHubVersion`, and those hubs then show only their update banner.
 

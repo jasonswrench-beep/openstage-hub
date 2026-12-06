@@ -35,7 +35,7 @@ import { testsProblem } from "./run-tests.mjs";
 import { signatureOf, signatureProblem } from "./signature.mjs";
 
 /** The release this build is. Raise it for every release; the hub compares it with the catalog's hub entry. Tags are v<RELEASE>. */
-export const RELEASE = "1.0.2";
+export const RELEASE = "1.1.0";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tauriDir = join(root, "src-tauri");

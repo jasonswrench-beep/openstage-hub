@@ -83,6 +83,36 @@ export function releaseEntry(repository, release, asset, sha256, windowsVersion)
   };
 }
 
+/**
+ * What would make every hub refuse an app's Mac facts (apps.json `mac`; the same rules as src-tauri/src/catalog.rs), in words, or null.
+ */
+export function macProblem(mac) {
+  const id = mac?.bundleId ?? "";
+  if (id.length > 120 || !/^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(id)) return "its mac.bundleId is not a plain bundle identifier (org.example.app)";
+  const name = mac.appName ?? "";
+  if (!/^[A-Za-z0-9 \-_.+()]{5,120}$/.test(name) || !name.endsWith(".app") || name.startsWith(".") || name.includes("..")) return "its mac.appName is not a plain app name ending in .app";
+  if (!mac.setupPattern) return "it has no mac.setupPattern";
+  return null;
+}
+
+/** The newest published stable and preview releases that carry a Mac disk image matching `pattern` (an older release may be the newest that has one). */
+export function pickMacReleases(list, pattern) {
+  const re = new RegExp(pattern);
+  return pickReleases(list.filter((r) => (r.assets ?? []).some((a) => re.test(a.name))));
+}
+
+/** A Mac release entry: as a Windows one, without the version Windows lists (a Mac hub reads the app's own version). */
+export function macReleaseEntry(repository, release, asset, sha256) {
+  const { windowsVersion, ...entry } = releaseEntry(repository, release, asset, sha256);
+  return entry;
+}
+
+/** The SHA-256 a published checksum file gives ("<64 hex digits>  <file name>"), in small letters, or null. */
+export function sha256FromText(text) {
+  const m = /^\s*([0-9a-fA-F]{64})(?:\s|$)/.exec(String(text));
+  return m ? m[1].toLowerCase() : null;
+}
+
 /** The most one app's icon may be (the hub refuses larger: src-tauri/src/catalog.rs, MOST_ICON_BYTES). */
 export const MOST_ICON_BYTES = 32 * 1024;
 
@@ -112,7 +142,7 @@ export function stamp(date = new Date()) {
  * The catalog's apps entry, from the source facts in the brand's apps.json and the releases found. An add-on (apps.json `addOns`) has no
  * program file and carries its own facts in `addOn` instead.
  */
-export function appEntry(source, stable, preview, extras) {
+export function appEntry(source, stable, preview, extras, mac) {
   const entry = {
     id: source.id,
     name: source.name,
@@ -131,6 +161,7 @@ export function appEntry(source, stable, preview, extras) {
     delete entry.programFile;
     entry.addOn = { requiresGpuVendor: source.addOn.requiresGpuVendor, programDataFolder: source.addOn.programDataFolder, usedBy: source.addOn.usedBy ?? [] };
   }
+  if (mac) entry.mac = mac;
   if (source.quietUninstallSwitch) entry.quietUninstallSwitch = source.quietUninstallSwitch;
   if (source.minimumHubVersion) entry.minimumHubVersion = source.minimumHubVersion;
   return entry;
@@ -166,21 +197,30 @@ export function changes(before, after) {
   const old = index(before);
   for (const app of entries(after)) {
     const was = old.get(app.id);
-    for (const channel of ["stable", "preview"]) {
-      const b = was?.[channel] ?? null;
-      const a = app[channel] ?? null;
+    let releaseChanged = false;
+    const channels = [["stable", (e) => e?.stable, ""], ["preview", (e) => e?.preview, ""]];
+    // The Mac releases, for an app that has (or had) a Mac entry.
+    if (was?.mac || app.mac) channels.push(["stable", (e) => e?.mac?.stable, "Mac "], ["preview", (e) => e?.mac?.preview, "Mac "]);
+    for (const [channel, of, mac] of channels) {
+      const b = of(was) ?? null;
+      const a = of(app) ?? null;
       const changed = say(b) !== say(a) || b?.sha256 !== a?.sha256;
-      rows.push({ name: `${app.name} (${channel})`, before: say(b), now: say(a), changed });
+      releaseChanged ||= changed;
+      rows.push({ name: `${app.name} (${mac}${channel})`, before: say(b), now: say(a), changed });
     }
-    // Anything else in the entry (the version Windows lists, the program file, the switches, the extras) changing is worth publishing too.
+    // Anything else in the entry (the version Windows lists, the program file, the switches, the extras, the Mac names) changing is worth
+    // publishing too.
     const rest = (e) => JSON.stringify({ ...e, mark: undefined });
-    if (was && rest(was) !== rest(app) && !rows.slice(-2).some((r) => r.changed)) {
+    if (was && rest(was) !== rest(app) && !releaseChanged) {
       rows.push({ name: `${app.name} (other details)`, before: "as published", now: "changed", changed: true });
     }
     old.delete(app.id);
   }
   for (const gone of old.values()) rows.push({ name: `${gone.name}`, before: "listed", now: "removed", changed: true });
   rows.push({ name: "The hub itself", before: say(before?.hub), now: say(after.hub), changed: say(before?.hub) !== say(after.hub) || before?.hub?.sha256 !== after.hub?.sha256 });
+  if (before?.hubMac || after.hubMac) {
+    rows.push({ name: "The hub itself (Mac)", before: say(before?.hubMac), now: say(after.hubMac), changed: say(before?.hubMac) !== say(after.hubMac) || before?.hubMac?.sha256 !== after.hubMac?.sha256 });
+  }
   // An app's icon or round mark changing is a change worth publishing too (OpenStage Hub 1.0.1's catalogs named icons as separate files).
   const marks = (c) => JSON.stringify((c?.apps ?? []).map((a) => [a.id, a.mark]));
   if (marks(before) !== marks(after)) {

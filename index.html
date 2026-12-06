@@ -66,17 +66,17 @@
         </div>
         <div class="setting">
           <input type="checkbox" id="set-startWithWindows" data-setting="startWithWindows" aria-describedby="set-startWithWindows-help" />
-          <label for="set-startWithWindows">Start with Windows</label>
+          <label for="set-startWithWindows" id="set-startWithWindows-label">Start with Windows</label>
           <p id="set-startWithWindows-help" class="help">Starts the hub in the tray when you sign in, with no window.</p>
         </div>
         <div class="setting">
           <input type="checkbox" id="set-keepInTray" data-setting="keepInTray" aria-describedby="set-keepInTray-help" />
-          <label for="set-keepInTray">Keep running in the tray when I close the window</label>
+          <label for="set-keepInTray" id="set-keepInTray-label">Keep running in the tray when I close the window</label>
           <p id="set-keepInTray-help" class="help">Otherwise closing the window quits the hub.</p>
         </div>
         <div class="setting">
           <input type="checkbox" id="set-dailyCheck" data-setting="dailyCheck" aria-describedby="set-dailyCheck-help" />
-          <label for="set-dailyCheck">Check once a day while in the tray</label>
+          <label for="set-dailyCheck" id="set-dailyCheck-label">Check once a day while in the tray</label>
           <p id="set-dailyCheck-help" class="help">Fetches the list of apps once a day. Nothing is downloaded or installed without your click.</p>
         </div>
         <p id="policy-note" class="help" hidden></p>
@@ -120,7 +120,7 @@
         <p id="first-run-text">The hub can wait in the tray and check for new versions once a day. It is off unless you turn it on, and you can change it later in Settings.</p>
         <div class="dialog-buttons">
           <button value="no" class="primary">Not now</button>
-          <button value="yes" class="secondary">Start with Windows</button>
+          <button value="yes" class="secondary" id="first-run-yes">Start with Windows</button>
         </div>
       </form>
     </dialog>

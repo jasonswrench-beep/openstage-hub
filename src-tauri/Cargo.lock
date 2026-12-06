@@ -3568,10 +3568,15 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "suite-hub"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "base64 0.22.1",
+ "block2",
  "ed25519-dalek",
+ "libc",
+ "objc2",
+ "objc2-foundation",
+ "plist",
  "serde",
  "serde_json",
  "sha2",

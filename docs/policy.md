@@ -21,3 +21,7 @@ Place a file named `policy.json` beside the hub's program file (by default `%LOC
 Settings the policy has turned off are shown greyed out in the hub's Settings, with a line saying whoever looks after the computer set this.
 
 A file that cannot be read as JSON is ignored, as if it were not there.
+
+## On a Mac
+
+The app itself is signed and sealed, so nothing can be put beside its program file. The Mac hub reads `/Library/Application Support/OpenStage Hub/policy.json` instead (Prism Hub: `/Library/Application Support/Prism Hub/policy.json`). Only an administrator can make or change a file there, which also keeps a person from turning the policy off. The settings are the same; `"startWithWindows": false` turns off Open at login. An existing login item is not removed by the policy; remove it with the setting, or delete `~/Library/LaunchAgents/org.openstage.hub.plist` (Prism Hub: `org.prismopenresearch.hub.plist`).

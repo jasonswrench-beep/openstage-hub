@@ -1,7 +1,7 @@
 [package]
 # One program for both hubs; the brand (brands/<folder>, chosen when it is built) gives it its name. See src-tauri/build.rs.
 name = "suite-hub"
-version = "1.0.2"
+version = "1.1.0"
 edition = "2021"
 license = "Apache-2.0"
 description = "Lists every app in a suite and installs, updates and opens each one from its signed GitHub release"
@@ -56,6 +56,30 @@ windows = { version = "0.62", features = [
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ] }
+
+# On a Mac, the Mac's own code: HTTPS (NSURLSession), moving an app to the Trash (NSFileManager), and the list of running programs (libproc).
+# Apps' Info.plist files and the login item are read and written with plist. Signatures are checked by the Mac's own codesign and spctl.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = [
+  "std",
+  "block2",
+  "NSDate",
+  "NSDictionary",
+  "NSError",
+  "NSFileManager",
+  "NSObject",
+  "NSOperation",
+  "NSString",
+  "NSURL",
+  "NSURLCache",
+  "NSURLRequest",
+  "NSURLResponse",
+  "NSURLSession",
+] }
+block2 = "0.6"
+libc = "0.2"
+plist = "1"
 
 [profile.release]
 lto = "thin"

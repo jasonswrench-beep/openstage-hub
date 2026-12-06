@@ -17,4 +17,5 @@ Third-party components built into the program (all permissive licences):
 - ed25519-dalek, curve25519-dalek (BSD 3-Clause)
 - base64 (MIT or Apache 2.0)
 - windows (MIT or Apache 2.0)
+- On the Mac: objc2, objc2-foundation and block2 (MIT), libc (MIT or Apache 2.0), plist (MIT)
 - @tauri-apps/api (MIT or Apache 2.0)

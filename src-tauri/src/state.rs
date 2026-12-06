@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the hub keeps on this computer, all under %LOCALAPPDATA%\<the hub's identifier>:
+//! What the hub keeps on this computer, all under %LOCALAPPDATA%\<the hub's identifier> (on a Mac, ~/Library/Application Support/<identifier>):
 //!   settings.json   the person's settings, which release of each app the hub installed, which new versions were already announced, and when
 //!                   the catalog was last fetched
 //!   catalog\        the last good catalog and its signature (checked again every time they are read)
 //!   downloads\      installers while they are checked and run; each is deleted afterwards
-//! and, beside the program itself, the IT policy file policy.json (docs/policy.md), which the hub only reads.
+//! and, beside the program itself, the IT policy file policy.json (docs/policy.md), which the hub only reads. On a Mac the policy file is in
+//! /Library/Application Support/<the hub's name>, which only an administrator can change.
 //!
 //! Nothing here ever leaves the computer.
 
@@ -12,9 +13,22 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+#[cfg(not(target_os = "macos"))]
 pub fn data_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
     base.join(&crate::brand::brand().identifier)
+}
+
+#[cfg(target_os = "macos")]
+pub fn data_dir() -> PathBuf {
+    let base = home().map(|h| h.join("Library").join("Application Support")).unwrap_or_else(std::env::temp_dir);
+    base.join(&crate::brand::brand().identifier)
+}
+
+/// The person's home folder on a Mac.
+#[cfg(target_os = "macos")]
+pub fn home() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(PathBuf::from).filter(|p| p.is_absolute())
 }
 
 pub fn catalog_dir() -> PathBuf {
@@ -104,7 +118,7 @@ pub fn now() -> u64 {
 pub struct Policy {
     /// false: the hub never fetches the catalog (it shows what is installed, and Open works).
     pub update_checks: Option<bool>,
-    /// false: Start with Windows is off and cannot be turned on.
+    /// false: Start with Windows (on a Mac, Open at login) is off and cannot be turned on.
     pub start_with_windows: Option<bool>,
     /// App ids (from the catalog) the hub does not list.
     pub hide_apps: Vec<String>,
@@ -117,8 +131,16 @@ impl Policy {
         std::fs::read(folder.join("policy.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }
 
+    #[cfg(not(target_os = "macos"))]
     pub fn read() -> Policy {
         std::env::current_exe().ok().and_then(|e| e.parent().map(Policy::read_from)).unwrap_or_default()
+    }
+
+    /// On a Mac the app itself is signed and sealed, so nothing can be put beside its program file: the policy file is in the computer's own
+    /// Application Support folder instead.
+    #[cfg(target_os = "macos")]
+    pub fn read() -> Policy {
+        Policy::read_from(&Path::new("/Library/Application Support").join(&crate::brand::brand().product_name))
     }
 
     pub fn checks_allowed(&self) -> bool {

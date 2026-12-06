@@ -5,10 +5,19 @@
 //! - which programs are running, so it never installs over an open app;
 //! - which makers' graphics adapters the computer has, and an add-on's version file under %ProgramData%, for the add-ons;
 //! - opening a program, a folder or a web page.
+//!
+//! On a Mac the same questions are answered by mac/system.rs: an app is its folder in Applications, Open at login stands for Start with
+//! Windows, and there are no add-ons.
 
 use std::path::{Path, PathBuf};
 
+#[cfg(target_os = "macos")]
+#[path = "mac/system.rs"]
+pub mod mac;
+
+#[cfg_attr(not(windows), allow(dead_code))]
 const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
+#[cfg_attr(not(windows), allow(dead_code))]
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
 /// One entry of Windows' per-user installed apps list.
@@ -51,8 +60,15 @@ pub fn find_installed<'a>(list: &'a [Installed], name: &str) -> Option<&'a Insta
 /// (`%LOCALAPPDATA%\<name>`, or `%LOCALAPPDATA%\Programs\<name>` for the installers that use that). The second covers an app whose entry in
 /// Windows' list has gone while the app itself is still there (a trial copy installed and removed under the same name takes the entry with it),
 /// which the hub would otherwise offer to install again.
+#[cfg(not(target_os = "macos"))]
 pub fn find_app(list: &[Installed], name: &str, program_file: &str) -> Option<Installed> {
     find_installed(list, name).cloned().or_else(|| local_app_data().and_then(|base| found_in(&base, name, program_file)))
+}
+
+/// On a Mac (where the catalog's names are the app's folder name and its bundle identifier): the app in one of the Applications folders.
+#[cfg(target_os = "macos")]
+pub fn find_app(_list: &[Installed], app_name: &str, bundle_id: &str) -> Option<Installed> {
+    mac::find_app(app_name, bundle_id)
 }
 
 /// The app's program in one of its usual per-user folders under `base`, as an entry like the one Windows would list: its version from the
@@ -238,12 +254,22 @@ pub fn starts_with_windows(name: &str) -> bool {
     reg::open(HKEY_CURRENT_USER, RUN, KEY_READ).is_some_and(|k| !reg::text(&k, "", name).is_empty())
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn set_start_with_windows(_name: &str, on: bool) -> Result<(), String> {
+    mac::set_open_at_login(on)
+}
+
+#[cfg(target_os = "macos")]
+pub fn starts_with_windows(_name: &str) -> bool {
+    mac::opens_at_login()
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn set_start_with_windows(_name: &str, _on: bool) -> Result<(), String> {
     Err("Start with Windows works only on Windows.".into())
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn starts_with_windows(_name: &str) -> bool {
     false
 }
@@ -283,7 +309,13 @@ pub fn is_running(folder: &Path, program_file: &str) -> bool {
     }
 }
 
-#[cfg(not(windows))]
+/// On a Mac: whether a program inside the app (its folder) is running.
+#[cfg(target_os = "macos")]
+pub fn is_running(app: &Path, _bundle_id: &str) -> bool {
+    mac::is_running(app)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn is_running(_folder: &Path, _program_file: &str) -> bool {
     false
 }
@@ -471,12 +503,46 @@ pub fn shell_open(target: &str) -> Result<(), String> {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn shell_open(target: &str) -> Result<(), String> {
+    mac::open(target)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn shell_open(_target: &str) -> Result<(), String> {
     Err("Opening works only on Windows.".into())
 }
 
+/// Shows where an app is installed: its folder in File Explorer, or on a Mac the app itself, selected in the Finder.
+pub fn show_install_place(place: &Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    return mac::reveal(place);
+    #[cfg(not(target_os = "macos"))]
+    return shell_open(&place.to_string_lossy());
+}
+
+/// The program to start for an app installed in `folder`: its program file there, or on a Mac the app (its folder) itself.
+pub fn program_in(folder: &Path, program_file: &str) -> PathBuf {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = program_file;
+        folder.to_path_buf()
+    }
+    #[cfg(not(target_os = "macos"))]
+    folder.join(program_file)
+}
+
+/// On a Mac: opens the app as the Finder would.
+#[cfg(target_os = "macos")]
+pub fn launch(app: &Path) -> Result<(), String> {
+    if !app.is_dir() {
+        return Err("The app is not where it was installed any more. Reinstall it from the menu.".into());
+    }
+    mac::open(&app.to_string_lossy())
+}
+
 /// Starts a program from its own folder, on its own: the hub does not wait for it, and closing the hub does not close it.
+#[cfg(not(target_os = "macos"))]
 pub fn launch(program: &Path) -> Result<(), String> {
     let folder = program.parent().ok_or("The app's folder could not be found.")?;
     let mut command = std::process::Command::new(program);
@@ -521,6 +587,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(target_os = "macos"))]
     fn an_app_windows_no_longer_lists_is_found_in_its_usual_folder() {
         let base = std::env::temp_dir().join(format!("hub-found {}", std::process::id()));
         let tauri = base.join("PrismQDA");

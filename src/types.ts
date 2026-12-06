@@ -25,6 +25,8 @@ export interface View {
   /** Update all or Install all while it runs. */
   batch: Batch | null;
   repository: string;
+  /** Which computer the hub runs on: each has its own words (Start with Windows or Open at login, the tray or the menu bar). */
+  os: "windows" | "mac";
 }
 
 export interface Batch {

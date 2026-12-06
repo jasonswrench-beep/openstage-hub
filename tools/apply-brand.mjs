@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Sets the build up for one hub: writes src-tauri/tauri.conf.json from src-tauri/tauri.base.json (the settings both hubs share) and the brand's
-// values (product name, program name, identifier, publisher, Start menu folder, and the program icons in brands/<brand>/app-icons).
+// values (product name, program name, identifier, publisher, Start menu folder, and the program icons in brands/<brand>/app-icons). The same
+// file serves the Windows build (an NSIS installer) and the Mac build (an app and a disk image, chosen with --bundles app,dmg on the Mac).
 // tauri.conf.json is never edited by hand and is not in the repository. The Rust code and the window read the brand's own brand.json.
 //
 //   node tools/apply-brand.mjs --brand <folder>           write it
@@ -20,7 +21,8 @@ export function branded(base, brand, folder) {
   next.mainBinaryName = brand.programName;
   next.identifier = brand.identifier;
   next.bundle.publisher = brand.publisher;
-  next.bundle.icon = ["32x32.png", "128x128.png", "128x128@2x.png", "icon.ico"].map(icon);
+  // icon.png (512 pixels) is for the Mac, whose app icon Tauri makes from the PNG files; Windows uses icon.ico.
+  next.bundle.icon = ["32x32.png", "128x128.png", "128x128@2x.png", "icon.png", "icon.ico"].map(icon);
   next.bundle.windows.nsis.startMenuFolder = brand.startMenuFolder;
   next.bundle.windows.nsis.installerIcon = icon("icon.ico");
   return next;

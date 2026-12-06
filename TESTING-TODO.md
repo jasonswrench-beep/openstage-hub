@@ -159,4 +159,15 @@ Checked by the build agent on 2026-11-28, not released (comes with 1.0.2): `npm 
 
 ## A Mac version (list item 4)
 
-Waits until the apps have Mac builds. On 2026-11-16 none of the ten apps' newest releases has one, and the hub's design uses Windows' own code for downloads, signatures, the installed apps list and start-up, so a Mac hub needs its own version of each. Nothing to check yet.
+Built by the build agent on 2026-12-06, not released yet. Checked on this PC: the Mac code type-checks for Apple silicon as each hub; `npm test` (23 tests) and `npm run typecheck` pass; built as each hub for Windows, `cargo test` passes 48 tests; the catalog script's dry run finds each Mac image (OpenAssess, OpenStage Guide, OpenStage Package Doctor; PrismQDA, PrismStatistics, Prism Reference Manager, Prism Transcribe, Prism Survey) and matches it with its published `.sha256`. The Mac tests themselves run on GitHub's Mac runner (Actions, Mac tests). Everything below needs an Apple silicon Mac.
+
+- [ ] Open `OpenStage-Hub-<version>-mac-apple-silicon.dmg`, drag the hub to Applications and open it: no warning that it is from an unidentified developer.
+- [ ] The Desktop list shows OpenAssess, OpenStage Guide and OpenStage Package Doctor with Install; Recorder, Capture, Capture Express, PDF Remediator, Studio and Author show under Coming soon. Prism Hub: its five apps all show with Install.
+- [ ] Install an app: progress, then "<version> installed". The app is in `/Applications`, opens without a warning, and Open in the hub opens it.
+- [ ] With the app open, Reinstall waits and says to close it; quitting the app lets it go on.
+- [ ] Show in Finder shows the app selected. Move to Trash asks first, puts it in the Trash, and the row offers Install again; putting it back from the Trash shows it installed.
+- [ ] As a standard (not administrator) account that cannot write to `/Applications`: Install puts the app in `~/Applications`, with no password asked.
+- [ ] Open at login: on, log out and in, the hub is in the menu bar with no window; off, it does not start. Keep running in the menu bar: closing the window leaves it there; Quit from its menu ends it.
+- [ ] With `/Library/Application Support/OpenStage Hub/policy.json` made by an administrator, each setting in `docs/policy.md` does what it says.
+- [ ] Hub update: with a newer `hubMac` in the catalog, Update closes the hub, the new one opens by itself and says "The hub was updated to ...", and only one copy of the hub is in Applications.
+- [ ] Keyboard and VoiceOver: every control in reading order, Escape closes the menus and dialogs, and each button names its app.

@@ -161,6 +161,7 @@ impl Hub {
             jobs,
             batch: self.batch.lock().unwrap().clone(),
             repository: brand().repository_url(),
+            os: if cfg!(target_os = "macos") { "mac" } else { "windows" },
         }
     }
 }
@@ -229,6 +230,8 @@ pub struct View {
     pub jobs: Vec<String>,
     pub batch: Option<BatchView>,
     pub repository: String,
+    /// "windows" or "mac": the window uses each one's own words (Start with Windows or Open at login, the tray or the menu bar).
+    pub os: &'static str,
 }
 
 impl View {
@@ -411,6 +414,9 @@ fn check(bytes: &[u8], sig: &[u8]) -> Result<Catalog, String> {
     catalog::verify_any(&public_keys(), bytes, &String::from_utf8_lossy(sig))?;
     let catalog = catalog::parse(bytes)?;
     catalog::check_floor(&catalog, &brand().minimum_catalog_date)?;
+    // A Mac hub lists each app's Mac release, and the apps that have none as Coming soon.
+    #[cfg(target_os = "macos")]
+    let catalog = catalog::for_this_os(catalog);
     Ok(catalog)
 }
 
