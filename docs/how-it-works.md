@@ -117,6 +117,24 @@ Nothing else. No usage data, no list of installed apps and no identifier ever le
 
 Under `%LOCALAPPDATA%\org.openstage.hub`: `settings.json` (settings, the exact release the hub installed for each app, which versions were already announced, when the catalog was last fetched), `catalog\` (the last good catalog and its signature, checked again every time they are read), and `downloads\` (emptied after every install and when the hub starts). Prism Hub's folder is `%LOCALAPPDATA%\org.prismopenresearch.hub`. (OpenStage Hub 1.0.1 also kept an `icons\` folder; 1.0.2 removes it when it starts.)
 
+## On a Mac
+
+The same program, built for Apple silicon Macs (macOS 11 or later) from the same code and brand folders, as a signed and notarized app in a disk image. What the person sees and every rule above about the catalog, its signature and what it may name are the same; what changes is how the hub talks to the computer (`src-tauri/src/mac/`).
+
+- **Which apps it offers.** After the catalog's signature and floor checks, the hub keeps only each app's `mac` releases (`catalog::for_this_os`). An app with none goes under Coming soon, with its mark. Extras and add-ons are Windows only and are not listed. `hubMac` is the hub's own update.
+- **Downloads.** Apple's own HTTPS code (NSURLSession), in a session that keeps no cookies, no cache and nothing else on disk. Every redirect comes back to the hub to be checked by hand, as on Windows.
+- **Installing: the same six steps.** 1. Download the disk image into `~/Library/Application Support/org.openstage.hub/downloads`. 2. Check its SHA-256 against the catalog. 3. Open the image (read-only, not shown in the Finder) and check the app in it with Apple's own checks: `codesign` against a requirement that names the app's bundle identifier, a Developer ID certificate and the team in `brand.json` (`macTeamId`), none of which comes from the catalog; then Gatekeeper's assessment, which also needs Apple's notarization. 4. If the app is open, ask the person to close it and wait. 5. Copy the app beside where it goes, check the copy again, then swap it in with renames, so a failure leaves the old app as it was. 6. Read the bundle identifier and version back from the installed app's Info.plist and confirm them, then close the image and delete the download.
+- **Where apps go.** Where the app already is; otherwise `/Applications` when the person can write there (most Macs), else `~/Applications`. No administrator password is ever asked for.
+- **Which apps are installed.** An app is installed when `appName` is in `/Applications` or `~/Applications`, is a real folder (not a link) and its Info.plist has the catalog's bundle identifier. Its version is that Info.plist's short version.
+- **Open and Show in Finder.** With the Mac's own `open`.
+- **Uninstalling.** Move to Trash, after a question saying the app's documents stay where they are and the app can be put back from the Trash.
+- **The hub's own update.** The new hub's image gets steps 1 to 3 with the hub's own identifier. Its app is copied beside the running hub and checked again; the running hub is renamed aside and the new one renamed into its place. A small helper waits for the hub to close, opens the new one and removes the old copy.
+- **Open at login and the menu bar.** Open at login is a launch agent of the person's own (`~/Library/LaunchAgents/org.openstage.hub.plist`), which starts the hub with `--tray` in the menu bar; no administrator is needed. The settings say Open at login and Keep running in the menu bar.
+- **What is kept on disk.** The same files, under `~/Library/Application Support/org.openstage.hub` (Prism Hub: `org.prismopenresearch.hub`).
+- **The policy file.** In `/Library/Application Support/<the hub's name>/policy.json`, because nothing can be put inside a signed app ([policy.md](policy.md)).
+
+The Mac hubs are built by `.github/workflows/mac.yml` on a GitHub Mac runner from a release tag. `.github/workflows/mac-tests.yml` runs the tests on a real Mac for every push to main, including one that opens a published app's disk image and checks its app exactly as the hub does.
+
 ## Development switches
 
 A development build (not a release build) also reads:

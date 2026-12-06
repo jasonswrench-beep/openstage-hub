@@ -4,6 +4,9 @@
 import type { AppView, JobEvent, View } from "./types";
 import { bindMenuButton } from "./menus";
 
+/** Whether the hub runs on a Mac (main.ts marks the page with the view's os). */
+export const onMac = () => document.documentElement.dataset.os === "mac";
+
 export interface RowState {
   job: JobEvent | null;
   problem: string | null;
@@ -233,13 +236,13 @@ function moreMenu(a: AppView, s: RowState, act: RowActions): HTMLElement[] {
   if (installed && !a.addOn) entries.push(["open", `Open`, a.installed!.folderKnown]);
   // An app listed before its first release has no page to show yet (its repository may still be private).
   if (installed || a.offer) entries.push(["whatsNew", "What's new", true]);
-  if (installed) entries.push(["folder", "Open install folder", a.installed!.folderKnown]);
+  if (installed) entries.push(["folder", onMac() ? "Show in Finder" : "Open install folder", a.installed!.folderKnown]);
   if (installed && a.offer && !a.needsNewerHub) {
     const exactSame = a.installed!.exact && a.installed!.version === a.offer.version;
     const label = a.update || exactSame ? "Reinstall" : `Reinstall as ${spoken(a.offer.version)}`;
     entries.push(["reinstall", label, !busy && !s.offline]);
   }
-  if (installed) entries.push(["uninstall", "Uninstall", !busy]);
+  if (installed) entries.push(["uninstall", onMac() ? "Move to Trash" : "Uninstall", !busy]);
   for (const x of a.extras) entries.push([`extra:${x.index}`, `Download ${x.name} (${size(x.size)})`, !busy && !s.offline]);
   if (entries.length === 0) return [];
 

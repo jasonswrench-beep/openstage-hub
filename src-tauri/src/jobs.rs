@@ -10,9 +10,13 @@
 //!    an app that is already installed it is told that it is an update, so that the app's settings, shortcuts and start-up entry are kept;
 //! 6. read the installed version back from Windows' installed apps list (an add-on's from its version.json) and confirm it, then delete the
 //!    download.
+//!
+//! On a Mac, install, remove and the hub's own update are in mac/jobs.rs; the waiting and the one-installer-at-a-time turn are shared.
+#![cfg_attr(target_os = "macos", allow(dead_code))]
 
 use crate::catalog::{App, Release};
 use crate::hub::{self, Hub};
+#[cfg_attr(target_os = "macos", allow(unused_imports))]
 use crate::state::{self, Record};
 use crate::system;
 use crate::trust;
@@ -37,6 +41,12 @@ pub struct JobEvent {
 }
 
 pub type Report<'a> = &'a dyn Fn(JobEvent);
+
+#[cfg(target_os = "macos")]
+#[path = "mac/jobs.rs"]
+mod mac;
+#[cfg(target_os = "macos")]
+pub use mac::{install, uninstall, update_hub};
 
 fn event(id: &str, stage: &str, message: impl Into<String>) -> JobEvent {
     JobEvent { id: id.into(), stage: stage.into(), received: 0, total: 0, message: message.into() }
@@ -193,6 +203,7 @@ fn install_switches(quiet_switch: &[String], installed: bool) -> Vec<String> {
 }
 
 /// The whole install or update of an app.
+#[cfg(not(target_os = "macos"))]
 pub fn install(hub: &Hub, app: &App, release: &Release, cancel: &AtomicBool, report: Report) -> Result<(), String> {
     let Checked { path: file, held } = fetch_and_check(&app.id, release, cancel, report)?;
     let result = (|| {
@@ -295,6 +306,7 @@ pub fn download_extra(app: &App, index: usize, cancel: &AtomicBool, report: Repo
 }
 
 /// Runs the app's own uninstaller (the one Windows lists) without its questions, and waits until Windows no longer lists the app.
+#[cfg(not(target_os = "macos"))]
 pub fn uninstall(hub: &Hub, app: &App, cancel: &AtomicBool, report: Report) -> Result<(), String> {
     let list = system::installed_apps();
     // An add-on is only ever what Windows lists; an app may also be found in its usual folder, with its own uninstaller beside it.
@@ -392,6 +404,7 @@ fn trusted_uninstaller(program: &Path) -> Result<File, String> {
 /// The hub's own update: the same checks on its own installer, which is started directly (no command line is built from its path) and then runs
 /// while this hub closes. /P shows its progress bar only, /R starts the new hub when it is done, and /UPDATE keeps the installer from running the
 /// old hub's uninstaller first (it would when both have the same number), which clears the hub's settings and its Start with Windows entry.
+#[cfg(not(target_os = "macos"))]
 pub fn update_hub(release: &Release, cancel: &AtomicBool, report: Report) -> Result<(), String> {
     let Checked { path, held } = fetch_and_check("hub", release, cancel, report)?;
     report(event("hub", "installing", "Installing"));

@@ -33,6 +33,10 @@ pub struct Brand {
     /// The identity numbers the signing certificate may carry (one is enough). The issuing authority gives one to each person or organisation it
     /// has verified and puts it, as an enhanced key usage, in every certificate it issues to them, so another person of the same name has another.
     pub signer_identities: Vec<String>,
+    /// On a Mac: the Apple Developer team whose Developer ID must have signed every app the hub installs, and the hub itself. Ten letters and
+    /// digits, as Apple writes it.
+    #[serde(default)]
+    pub mac_team_id: String,
     pub sibling: Sibling,
 }
 
@@ -105,5 +109,7 @@ mod tests {
         assert!(b.owns(&format!("{}/x", b.allowed_owner.to_uppercase())), "capitals do not matter, as on GitHub");
         assert!(!b.owns("someone/x") && !b.owns("") && !b.owns("/x") && !b.owns(&b.allowed_owner));
         assert!(!b.owns(&format!("{}x/y", b.allowed_owner)));
+        // It goes inside the code requirement the Mac hub checks with, so it is ten capitals and digits and nothing else.
+        assert!(b.mac_team_id.len() == 10 && b.mac_team_id.bytes().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()), "{}", b.mac_team_id);
     }
 }

@@ -7,6 +7,10 @@
 //      and signs it;
 //   4. checks the signature with the public key built into the hub (the brand's brand.json), and uploads the catalog and its signature to the
 //      release named "catalog" in the hub's repository.
+// For an app with a Mac version (apps.json `mac`), it also finds the newest stable and preview releases that carry its Mac disk image and
+// records the image's SHA-256: GitHub's own, which must match the .sha256 file published beside the image (the image is downloaded and its
+// SHA-256 computed when either is missing). Its signature is checked by the Mac hub itself, with the Mac's own checks, before anything is installed. An app
+// with no Mac release shows as Coming soon on a Mac.
 // Until it runs after an app release, the hub keeps offering the previous version, which is safe.
 //
 //   node tools/update-catalog.mjs --brand <folder>            all of the above
@@ -23,7 +27,10 @@ import { join, relative, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { addOnProblem, appEntry, changes, checkSignature, downloadUrl, findAsset, markOf, pickReleases, previewMismatch, publicOf, releaseEntry, signBytes, stamp, table, windowsVersionFor } from "./catalog-lib.mjs";
+import {
+  addOnProblem, appEntry, changes, checkSignature, downloadUrl, findAsset, macProblem, macReleaseEntry, markOf, pickMacReleases, pickReleases, previewMismatch, publicOf,
+  releaseEntry, sha256FromText, signBytes, stamp, table, windowsVersionFor,
+} from "./catalog-lib.mjs";
 import { trustedKeys } from "./catalog-floor.mjs";
 import { keyFile } from "./make-hub-key.mjs";
 import { askSecret } from "./prompt.mjs";
@@ -145,6 +152,81 @@ async function setupEntry(source, release, memory) {
 }
 
 /**
+ * A Mac disk image's SHA-256: GitHub's own (it computes one for every uploaded file), which must equal the one in the .sha256 file published beside
+ * the image when there is one. When GitHub has none, or there is no .sha256 file, the image is downloaded (once; remembered as the setup files are)
+ * and its SHA-256 computed.
+ */
+async function macChecksum(repository, release, asset, url, what, memory) {
+  const githubSum = (asset.digest ?? "").replace(/^sha256:/, "").toLowerCase() || null;
+  const sumFile = release.assets.find((a) => a.name === `${asset.name}.sha256` || a.name === `${asset.name}.sha256.txt`);
+  let published = null;
+  if (sumFile) {
+    const answer = await fetch(downloadUrl(repository, release.tag_name, sumFile.name), { redirect: "follow" }).catch(() => null);
+    published = answer?.ok ? sha256FromText(await answer.text()) : null;
+    if (!published) {
+      problems.push(`${what}: ${sumFile.name} could not be read.`);
+      return null;
+    }
+  }
+  let sum = githubSum;
+  const known = githubSum && memory[githubSum];
+  if (!sum || (!published && !known)) {
+    say(`  ${what}: downloading ${asset.name} (${(asset.size / 1048576).toFixed(1)} MB) to compute its SHA-256`);
+    const file = join(work, "download.part");
+    try {
+      await download(url, file);
+      sum = sha256(file);
+    } finally {
+      rmSync(file, { force: true });
+    }
+    if (githubSum && sum !== githubSum) stop(`${what}: the downloaded ${asset.name} does not match GitHub's own SHA-256 of it.`);
+    memory[sum] = { name: asset.name, size: asset.size, kind: "mac", checked: stamp() };
+    writeFileSync(checkedFile, JSON.stringify(memory, null, 1) + "\n");
+  } else {
+    say(`  ${what}: ${asset.name}${published ? " (matches its .sha256 file)" : " (checked before)"}`);
+  }
+  if (published && published !== sum) {
+    problems.push(`${what}: ${asset.name}'s SHA-256 is not the one in ${sumFile.name}.`);
+    return null;
+  }
+  return sum;
+}
+
+/** One Mac release of an app (or of the hub) as the catalog has it, or null (with the problem listed). */
+async function macRelease(repository, release, pattern, what, memory) {
+  if (!release) return null;
+  const found = findAsset(release, pattern, what);
+  if (found.error) {
+    problems.push(found.error);
+    return null;
+  }
+  const url = downloadUrl(repository, release.tag_name, found.asset.name);
+  const sum = await macChecksum(repository, release, found.asset, url, `${what} ${release.tag_name} (Mac)`, memory);
+  return sum && macReleaseEntry(repository, release, found.asset, sum);
+}
+
+/** An app's Mac entry (apps.json `mac`), or undefined when it has no Mac release yet (it then shows as Coming soon on a Mac). */
+async function macEntry(source, list, memory) {
+  if (!source.mac) return undefined;
+  const problem = macProblem(source.mac);
+  if (problem) {
+    problems.push(`${source.name}: ${problem}.`);
+    return undefined;
+  }
+  const { stable, preview } = pickMacReleases(list, source.mac.setupPattern);
+  if (!stable && !preview) {
+    say("  Mac: no release has a Mac disk image yet, so it shows as Coming soon on a Mac");
+    return undefined;
+  }
+  return {
+    bundleId: source.mac.bundleId,
+    appName: source.mac.appName,
+    stable: await macRelease(source.repository, stable, source.mac.setupPattern, source.name, memory),
+    preview: await macRelease(source.repository, preview, source.mac.setupPattern, source.name, memory),
+  };
+}
+
+/**
  * The add-ons (apps.json `addOns`, such as the GPU Voice Pack). An add-on goes into the catalog only once its signed installer is released: until
  * its repository is public and has a published release, it is left out, with a note, and nothing stops. Hubs before 1.0.2 do not read this list.
  */
@@ -193,7 +275,8 @@ async function buildCatalog(memory) {
       continue;
     }
     const ignored = new Set(source.ignoreTags ?? []);
-    const { stable, preview } = pickReleases(releasesOf(source.repository).filter((r) => !ignored.has(r.tag_name)));
+    const list = releasesOf(source.repository).filter((r) => !ignored.has(r.tag_name));
+    const { stable, preview } = pickReleases(list);
     for (const r of [stable, preview]) {
       const note = previewMismatch(r);
       if (note) say(`  NOTE: ${note}`);
@@ -234,7 +317,7 @@ async function buildCatalog(memory) {
       extras.push({ name: x.name, description: x.description ?? "", fileName: asset.name, url: downloadUrl(source.repository, release.tag_name, asset.name), sha256: sha256(file), size: asset.size });
       rmSync(file, { force: true });
     }
-    const built = appEntry({ ...source, mark: markFor(source.mark) }, stableEntry, previewEntry, extras);
+    const built = appEntry({ ...source, mark: markFor(source.mark) }, stableEntry, previewEntry, extras, await macEntry(source, list, memory));
     built.icon = iconFileEntry(source);
     apps.push(built);
   }
@@ -243,7 +326,8 @@ async function buildCatalog(memory) {
 
   // The hub's own newest release (its catalog release is not a version, so it never counts).
   let hub = null;
-  const hubReleases = pickReleases(releasesOf(sources.hub.repository));
+  const hubList = releasesOf(sources.hub.repository);
+  const hubReleases = pickReleases(hubList);
   const hubRelease = hubReleases.stable ?? hubReleases.preview;
   if (hubRelease) {
     say(`${brand.productName} (${sources.hub.repository})`);
@@ -255,6 +339,12 @@ async function buildCatalog(memory) {
       hub = sum && releaseEntry(sources.hub.repository, hubRelease, found.asset, sum);
     }
   }
+  // The hub's own Mac release, once there is one (hubs on a Mac update themselves from it).
+  let hubMac = null;
+  if (sources.hub.macPattern) {
+    const mac = pickMacReleases(hubList, sources.hub.macPattern);
+    hubMac = await macRelease(sources.hub.repository, mac.stable ?? mac.preview, sources.hub.macPattern, brand.productName, memory);
+  }
   if (problems.length > 0) stop(`these setup files are missing or not properly signed, so no catalog was made:\n  - ${problems.join("\n  - ")}`);
 
   const web = sources.web.filter((w) => {
@@ -265,6 +355,7 @@ async function buildCatalog(memory) {
   const catalog = { format: 1, generated: stamp(), minimumHubVersion: sources.minimumHubVersion, hub, apps, web, comingSoon };
   // Only when there is one, so a catalog without add-ons is the same as before.
   if (addOns.length) catalog.addOns = addOns;
+  if (hubMac) catalog.hubMac = hubMac;
   return catalog;
 }
 

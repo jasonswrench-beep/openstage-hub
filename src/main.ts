@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { brand, markUrl } from "virtual:brand";
 import type { AppView, JobEvent, View } from "./types";
-import { appRow, comingRow, size, statusLine, webRow, type RowState } from "./rows";
+import { appRow, comingRow, onMac, size, statusLine, webRow, type RowState } from "./rows";
 import { bindMenuButton, closeAllMenus } from "./menus";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -64,9 +64,27 @@ function isOffline(): boolean {
   return view.fetch.kind === "offline" || view.fetch.kind === "off" || view.keyMissing;
 }
 
+/** On a Mac, the window's fixed words for the Mac's own things: Open at login, the menu bar. Done once, when the first view arrives. */
+function useOsWords(os: View["os"]) {
+  if (document.documentElement.dataset.os) return;
+  document.documentElement.dataset.os = os;
+  if (os !== "mac") return;
+  const words: [string, string][] = [
+    ["set-startWithWindows-label", "Open at login"],
+    ["set-startWithWindows-help", "Opens the hub in the menu bar when you log in, with no window."],
+    ["set-keepInTray-label", "Keep running in the menu bar when I close the window"],
+    ["set-dailyCheck-label", "Check once a day while in the menu bar"],
+    ["first-run-title", "Open the hub when you log in?"],
+    ["first-run-text", "The hub can wait in the menu bar and check for new versions once a day. It is off unless you turn it on, and you can change it later in Settings."],
+    ["first-run-yes", "Open at login"],
+  ];
+  for (const [id, text] of words) $(id).textContent = text;
+}
+
 function draw() {
   if (!view) return;
   const v = view;
+  useOsWords(v.os);
   const focusedId = document.activeElement instanceof HTMLElement ? document.activeElement.id : "";
 
   drawBanner(v);
@@ -273,6 +291,20 @@ function ask(title: string, words: string, yes: string, yesLabel: string, no: st
 }
 
 function confirmUninstall(app: AppView) {
+  if (onMac()) {
+    ask(
+      `Move ${app.name} to the Trash?`,
+      `${app.name} goes to the Trash, so you can put it back from there. Your documents and projects stay where they are.`,
+      "Move to Trash",
+      `Move ${app.name} to the Trash`,
+      "Keep it",
+      () => {
+        tryAgain.set(app.id, () => confirmUninstall(app));
+        start(app.id, "uninstall");
+      },
+    );
+    return;
+  }
   ask(
     `Uninstall ${app.name}?`,
     app.addOn
@@ -346,7 +378,7 @@ function openSettings() {
   }
   const notes = [
     !v.policy.previews && "Preview versions are turned off on this computer.",
-    !v.policy.startWithWindows && "Start with Windows is turned off on this computer.",
+    !v.policy.startWithWindows && (onMac() ? "Open at login is turned off on this computer." : "Start with Windows is turned off on this computer."),
     !v.policy.checks && "Update checks are turned off on this computer.",
   ].filter(Boolean);
   const note = $("policy-note");
@@ -362,7 +394,7 @@ for (const box of document.querySelectorAll<HTMLInputElement>("#settings-dialog 
     try {
       view = await invoke<View>("set_setting", { name: box.dataset.setting, value: box.checked });
       draw();
-      // Start with Windows also turns on the tray; show that at once.
+      // Start with Windows (Open at login) also turns on the tray (the menu bar); show that at once.
       const tray = document.getElementById("set-keepInTray") as HTMLInputElement;
       tray.checked = view.settings.keepInTray;
     } catch (e) {

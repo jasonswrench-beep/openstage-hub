@@ -1,0 +1,70 @@
+# Runs the hub's tests on a real Apple silicon Mac for every push to main, for both hubs. Nothing is built for release, signed or
+# published, and no secret is used.
+#
+# Besides the ordinary tests it runs two that need a Mac and the network:
+#   - a real release file from GitHub is fetched through its redirect (src-tauri/src/net.rs);
+#   - a published suite app's disk image is opened and its app checked exactly as the hub checks it before installing
+#     (src-tauri/src/mac/jobs.rs): signed by the team in brand.json, notarized, and the right app.
+#
+# Actions are pinned to full commit SHAs; the version is in the comment.
+name: Mac tests
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - brand: openstage
+            repo: jasonswrench-beep/openstage-assess
+            pattern: "OpenAssess-*-mac-apple-silicon.dmg"
+            app: OpenAssess.app
+            id: org.openstage.assess
+          - brand: prism
+            repo: jasonswrench-beep/prismqda
+            pattern: "PrismQDA-*-mac-apple-silicon.dmg"
+            app: PrismQDA.app
+            id: io.github.jasonswrench-beep.prismqda
+    env:
+      HUB_BRAND: ${{ matrix.brand }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch, 2026-11
+        with:
+          toolchain: stable
+
+      - name: Tests
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run typecheck
+          node tools/apply-brand.mjs --brand "$HUB_BRAND"
+          npm run build
+          (cd src-tauri && cargo test --locked)
+
+      - name: A published app's disk image, checked as the hub checks it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/image"
+          gh release download -R "${{ matrix.repo }}" -p "${{ matrix.pattern }}" -D "$RUNNER_TEMP/image"
+          export SUITE_DMG="$(ls "$RUNNER_TEMP"/image/*.dmg | head -1)"
+          export SUITE_DMG_APP="${{ matrix.app }}"
+          export SUITE_DMG_ID="${{ matrix.id }}"
+          cd src-tauri
+          cargo test --locked -- --ignored a_real_release_file_is_followed_through_its_redirect a_suite_apps_image_opens_and_its_app_passes

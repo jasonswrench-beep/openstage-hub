@@ -344,9 +344,9 @@ pub fn open_installed(hub: &Hub, id: &str) -> Result<(), String> {
     let list = system::installed_apps();
     let folder = system::find_app(&list, &entry.installed_as, &entry.program_file)
         .and_then(|e| e.folder())
-        .ok_or(format!("Windows does not list where {} is installed.", entry.name))?;
-    let program = folder.join(&entry.program_file);
-    if !program.is_file() {
+        .ok_or(if cfg!(target_os = "macos") { format!("{} is not in Applications.", entry.name) } else { format!("Windows does not list where {} is installed.", entry.name) })?;
+    let program = system::program_in(&folder, &entry.program_file);
+    if !cfg!(target_os = "macos") && !program.is_file() {
         return Err(format!("{} is not in its install folder any more. Reinstall it from the menu.", entry.program_file));
     }
     system::launch(&program)
@@ -360,11 +360,13 @@ pub fn open_app(hub: HubState<'_>, id: String) -> Result<(), String> {
 #[tauri::command]
 pub fn open_folder(hub: HubState<'_>, id: String) -> Result<(), String> {
     let entry = hub.app(&id).ok_or("That app is not in the catalog.")?;
-    let folder = crate::hub::install_folder(&entry, &system::installed_apps()).ok_or("Windows does not list its install folder.")?;
+    let mac = cfg!(target_os = "macos");
+    let folder = crate::hub::install_folder(&entry, &system::installed_apps())
+        .ok_or(if mac { "It is not in Applications." } else { "Windows does not list its install folder." })?;
     if !folder.is_dir() {
-        return Err("The install folder Windows lists is not there.".into());
+        return Err(if mac { "It is not in Applications any more." } else { "The install folder Windows lists is not there." }.into());
     }
-    system::shell_open(&folder.to_string_lossy())
+    system::show_install_place(&folder)
 }
 
 /// What's new: the page of the release on offer (or the app's list of releases), in the person's own browser.
@@ -411,7 +413,8 @@ pub fn set_setting(app: AppHandle, hub: HubState<'_>, name: String, value: bool)
             "dailyCheck" => saved.settings.daily_check = value,
             "startWithWindows" => {
                 if value && !hub.policy.start_allowed() {
-                    return Err("Start with Windows is turned off on this computer by whoever looks after it.".into());
+                    let what = if cfg!(target_os = "macos") { "Open at login" } else { "Start with Windows" };
+                    return Err(format!("{what} is turned off on this computer by whoever looks after it."));
                 }
                 system::set_start_with_windows(&product, value)?;
                 if value {

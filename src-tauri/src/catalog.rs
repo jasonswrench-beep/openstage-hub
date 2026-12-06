@@ -36,6 +36,9 @@ pub struct Catalog {
     /// before 1.0.2 do not read this list, so they never show an add-on.
     #[serde(default)]
     pub add_ons: Vec<App>,
+    /// The hub's own Mac release, which a Mac hub updates itself from. Windows hubs do not read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hub_mac: Option<MacRelease>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -70,6 +73,49 @@ pub struct App {
     /// Only for an entry of the catalog's add-ons list: what makes it an add-on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub add_on: Option<AddOn>,
+    /// The app on a Mac: how it is known there and its Mac releases. An app without it, or without a Mac release, shows as Coming soon on a
+    /// Mac. Windows hubs do not read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mac: Option<MacApp>,
+}
+
+/// An app on a Mac (Apple silicon).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MacApp {
+    /// Its bundle identifier (org.openstage.assess): the installed app must have it, and Apple's signature check requires it.
+    pub bundle_id: String,
+    /// The app's folder name in Applications ("OpenAssess.app").
+    pub app_name: String,
+    #[serde(default)]
+    pub stable: Option<MacRelease>,
+    #[serde(default)]
+    pub preview: Option<MacRelease>,
+}
+
+/// One Mac release: its disk image (.dmg) on the app's own GitHub releases, and the image's SHA-256.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MacRelease {
+    pub version: String,
+    pub url: String,
+    pub sha256: String,
+    pub size: u64,
+    pub release_page: String,
+}
+
+impl MacRelease {
+    /// As a release the rest of the hub reads. On a Mac the installed version is the app's own short version, its three numbers.
+    pub fn as_release(&self) -> Release {
+        Release {
+            version: self.version.clone(),
+            windows_version: self.version.split(['-', '+']).next().unwrap_or_default().to_string(),
+            url: self.url.clone(),
+            sha256: self.sha256.clone(),
+            size: self.size,
+            release_page: self.release_page.clone(),
+        }
+    }
 }
 
 fn default_uninstall_switch() -> Vec<String> {
@@ -231,6 +277,9 @@ pub fn validate(c: &Catalog) -> Result<(), String> {
     if let Some(hub) = &c.hub {
         check_release(hub, &crate::brand::brand().repository).or_else(|w| bad(format!("the hub's own release: {w}")))?;
     }
+    if let Some(hub) = &c.hub_mac {
+        check_mac_release(hub, &crate::brand::brand().repository).or_else(|w| bad(format!("the hub's own Mac release: {w}")))?;
+    }
     // An app and an add-on never share an id: every command finds what it acts on by id alone.
     let mut ids = std::collections::HashSet::new();
     for app in &c.apps {
@@ -301,7 +350,71 @@ fn check_entry(app: &App, add_on: bool, ids: &mut std::collections::HashSet<Stri
             return Err(what(&format!("the extra download {}", x.name)));
         }
     }
+    if let Some(mac) = &app.mac {
+        if add_on {
+            return Err(what("a Mac release for an add-on"));
+        }
+        if !plain_bundle_id(&mac.bundle_id) {
+            return Err(what("its Mac bundle identifier"));
+        }
+        if !plain_app_name(&mac.app_name) {
+            return Err(what("its Mac app name"));
+        }
+        for r in mac.stable.iter().chain(mac.preview.iter()) {
+            check_mac_release(r, &app.repository).map_err(|w| what(&format!("its Mac release: {w}")))?;
+        }
+        if mac.stable.as_ref().is_some_and(|s| version::is_preview(&s.version)) {
+            return Err(what("its stable Mac release is a preview"));
+        }
+    }
     Ok(())
+}
+
+/// A Mac release: a disk image in the repository's own releases, a version, a checksum.
+fn check_mac_release(r: &MacRelease, repository: &str) -> Result<(), String> {
+    check_release(&r.as_release(), repository)?;
+    if !r.url.to_ascii_lowercase().ends_with(".dmg") {
+        return Err("a Mac download that is not a disk image".into());
+    }
+    Ok(())
+}
+
+/// A bundle identifier: words of letters, digits and hyphens, joined by dots, at least two of them (org.openstage.assess).
+fn plain_bundle_id(s: &str) -> bool {
+    s.len() <= 120 && s.split('.').count() >= 2 && s.split('.').all(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+}
+
+/// An app's folder name in Applications: a plain name ending in .app (OpenStage Guide.app).
+fn plain_app_name(s: &str) -> bool {
+    plain_file_name(s) && s.ends_with(".app") && s.len() > 4 && !s.contains("..")
+}
+
+/// The catalog as a Mac hub uses it, once it has been checked. Each app's Mac releases take the place of its Windows ones; an app with none
+/// moves to Coming soon, with its mark. The add-ons are for Windows' graphics
+/// cards and the extra downloads are Windows files, so neither is shown; the hub updates itself from its own Mac release.
+pub fn for_this_os(mut c: Catalog) -> Catalog {
+    let mut apps = Vec::new();
+    let mut soon = Vec::new();
+    for mut app in std::mem::take(&mut c.apps) {
+        let mac = app.mac.clone().filter(|m| m.stable.is_some() || m.preview.is_some());
+        match mac {
+            Some(m) => {
+                app.stable = m.stable.as_ref().map(MacRelease::as_release);
+                app.preview = m.preview.as_ref().map(MacRelease::as_release);
+                app.installed_as = m.app_name.clone();
+                app.program_file = m.bundle_id.clone();
+                app.extras.clear();
+                apps.push(app);
+            }
+            None => soon.push(ComingSoon { id: app.id, name: app.name, description: app.description, mark: Some(app.mark) }),
+        }
+    }
+    soon.extend(std::mem::take(&mut c.coming_soon));
+    c.apps = apps;
+    c.coming_soon = soon;
+    c.add_ons.clear();
+    c.hub = c.hub_mac.as_ref().map(MacRelease::as_release);
+    c
 }
 
 /// An add-on's own facts: a maker's number, a plain folder name directly under %ProgramData%, and apps named as the apps list names them.
@@ -452,7 +565,31 @@ pub mod tests {
             extras: vec![],
             minimum_hub_version: None,
             add_on: None,
+            mac: None,
         }
+    }
+
+    pub fn mac_release(repo: &str, v: &str) -> MacRelease {
+        MacRelease {
+            version: v.into(),
+            url: format!("https://github.com/{repo}/releases/download/v{v}/App-{v}-mac-apple-silicon.dmg"),
+            sha256: "cd".repeat(32),
+            size: 20,
+            release_page: format!("https://github.com/{repo}/releases/tag/v{v}"),
+        }
+    }
+
+    /// An app with a Mac release beside its Windows one.
+    pub fn mac_app(id: &str, stable: Option<&str>, preview: Option<&str>) -> App {
+        let mut a = app(id, Some("9.0.0"), None);
+        let repo = a.repository.clone();
+        a.mac = Some(MacApp {
+            bundle_id: format!("org.example.{id}"),
+            app_name: format!("App {id}.app"),
+            stable: stable.map(|v| mac_release(&repo, v)),
+            preview: preview.map(|v| mac_release(&repo, v)),
+        });
+        a
     }
 
     /// An add-on as the catalog has it: used by two apps, in a folder under %ProgramData%, for one maker's graphics.
@@ -471,7 +608,76 @@ pub mod tests {
     }
 
     pub fn catalog(apps: Vec<App>) -> Catalog {
-        Catalog { format: 1, generated: "2026-11-15T18:04:00Z".into(), minimum_hub_version: None, hub: None, apps, web: vec![], coming_soon: vec![], add_ons: vec![] }
+        Catalog {
+            format: 1,
+            generated: "2026-11-15T18:04:00Z".into(),
+            minimum_hub_version: None,
+            hub: None,
+            apps,
+            web: vec![],
+            coming_soon: vec![],
+            add_ons: vec![],
+            hub_mac: None,
+        }
+    }
+
+    #[test]
+    fn a_mac_entry_is_checked_and_a_catalog_without_one_still_reads() {
+        let good = catalog(vec![mac_app("openassess", Some("1.0.2"), None), app("author", Some("1.0.1"), None)]);
+        assert_eq!(validate(&good), Ok(()));
+        assert_eq!(parse(&serde_json::to_vec(&good).unwrap()).unwrap(), good);
+        // What a Windows hub before the Mac fields reads: nothing it does not know is required, and the fields are left out when empty.
+        assert!(!String::from_utf8(serde_json::to_vec(&catalog(vec![app("x", Some("1.0.0"), None)])).unwrap()).unwrap().contains("mac"));
+        let spoil = |f: &dyn Fn(&mut MacApp)| {
+            let mut c = good.clone();
+            f(c.apps[0].mac.as_mut().unwrap());
+            validate(&c).is_err()
+        };
+        let owner = crate::brand::brand().allowed_owner.clone();
+        assert!(spoil(&|m| m.stable.as_mut().unwrap().url = format!("https://github.com/{owner}/other/releases/download/v1/App.dmg")));
+        assert!(spoil(&|m| m.stable.as_mut().unwrap().url = m.stable.as_ref().unwrap().url.replace(".dmg", ".zip")), "a disk image only");
+        assert!(spoil(&|m| m.stable.as_mut().unwrap().sha256 = "no".into()));
+        assert!(spoil(&|m| m.stable.as_mut().unwrap().version = "1.1.0-beta.1".into()), "a stable release must not be a preview");
+        for bad in ["", "single", "org..x", "org.x;rm", "org.x y", "\"org.x\""] {
+            assert!(spoil(&|m| m.bundle_id = bad.into()), "{bad:?}");
+        }
+        for bad in ["", "App", ".app", "../App.app", "A/B.app", "App.app/..", "App.exe", ".hidden.app"] {
+            assert!(spoil(&|m| m.app_name = bad.into()), "{bad:?}");
+        }
+        let mut hub = good.clone();
+        hub.hub_mac = Some(mac_release(&crate::brand::brand().repository, "1.1.0"));
+        assert_eq!(validate(&hub), Ok(()));
+        hub.hub_mac = Some(mac_release("someone/hub", "1.1.0"));
+        assert!(validate(&hub).is_err(), "the hub's own Mac release comes from its own repository");
+    }
+
+    #[test]
+    fn on_a_mac_apps_without_a_mac_release_are_coming_soon_and_the_rest_use_their_mac_release() {
+        let mut c = catalog(vec![
+            mac_app("openassess", Some("1.0.2"), None),
+            app("author", Some("1.0.1"), None),
+            mac_app("guide", None, Some("1.1.0-beta.1")),
+            mac_app("empty", None, None),
+        ]);
+        c.coming_soon.push(ComingSoon { id: "studio".into(), name: "Studio".into(), description: String::new(), mark: None });
+        c.add_ons.push(add_on("gpu-voice-pack", Some("1.0.0")));
+        c.hub = Some(release(&crate::brand::brand().repository, "1.0.2"));
+        c.hub_mac = Some(mac_release(&crate::brand::brand().repository, "1.1.0"));
+
+        let mac = for_this_os(c.clone());
+        assert_eq!(mac.apps.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["openassess", "guide"]);
+        let assess = &mac.apps[0];
+        assert_eq!(assess.stable.as_ref().unwrap().url, c.apps[0].mac.as_ref().unwrap().stable.as_ref().unwrap().url);
+        assert_eq!(assess.installed_as, "App openassess.app");
+        assert_eq!(assess.program_file, "org.example.openassess");
+        assert_eq!(mac.apps[1].preview.as_ref().unwrap().windows_version, "1.1.0", "the three numbers a Mac app shows as its version");
+        assert_eq!(mac.coming_soon.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["author", "empty", "studio"]);
+        assert_eq!(mac.coming_soon[0].mark.as_ref(), Some(&c.apps[1].mark), "with its own mark");
+        assert!(mac.add_ons.is_empty());
+        assert_eq!(mac.hub.unwrap().version, "1.1.0", "the hub's own Mac release, never its Windows one");
+        // No Mac release of the hub: no update is offered.
+        c.hub_mac = None;
+        assert!(for_this_os(c).hub.is_none());
     }
 
     #[test]

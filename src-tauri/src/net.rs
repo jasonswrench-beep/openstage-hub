@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The hub's only way onto the network: Windows' own HTTPS code (WinHTTP), as in the OpenStage apps' Check for updates.
+//! The hub's only way onto the network: Windows' own HTTPS code (WinHTTP), as in the OpenStage apps' Check for updates, and on a Mac the
+//! Mac's own (NSURLSession, mac/net.rs).
 //!
 //! - HTTPS only, and only to github.com and GitHub's release download hosts. GitHub answers a release download with a redirect to its download
 //!   host; each redirect is followed here by hand and its address checked, so nothing outside those hosts is ever reached.
@@ -7,16 +8,18 @@
 //! - The window itself cannot reach the network at all (its content security policy allows only the app's own channel).
 
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
+#[cfg(any(windows, target_os = "macos"))]
+use std::sync::atomic::Ordering;
 
 pub const ALLOWED_HOSTS: [&str; 4] =
     ["github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com", "github-releases.githubusercontent.com"];
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 /// The hub's name and nothing else (no version, no computer details): "Prism-Hub" or "OpenStage-Hub".
 fn user_agent() -> String {
     crate::brand::brand().product_name.replace(' ', "-")
 }
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 const MOST_REDIRECTS: usize = 5;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -108,12 +111,20 @@ pub fn download(url: &str, dest: &Path, most: u64, cancel: &AtomicBool, progress
     result
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+#[path = "mac/net.rs"]
+mod mac;
+#[cfg(target_os = "macos")]
+use mac as platform;
+#[cfg(windows)]
+use winhttp as platform;
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn fetch(_: &str, _: u64, _: &AtomicBool, _: &mut dyn FnMut(&[u8]) -> Result<(), NetError>, _: &mut dyn FnMut(u64, u64)) -> Result<(), NetError> {
     Err(NetError::Offline)
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn fetch(
     url: &str,
     most: u64,
@@ -124,9 +135,9 @@ fn fetch(
     let mut address = url.to_string();
     for _ in 0..=MOST_REDIRECTS {
         let (host, path) = allowed(&address)?;
-        match winhttp::request(&host, &path, most, cancel, sink, progress)? {
-            winhttp::Outcome::Done => return Ok(()),
-            winhttp::Outcome::Redirect(location) => address = resolve_location(&host, &location),
+        match platform::request(&host, &path, most, cancel, sink, progress)? {
+            platform::Outcome::Done => return Ok(()),
+            platform::Outcome::Redirect(location) => address = resolve_location(&host, &location),
         }
         if cancel.load(Ordering::Relaxed) {
             return Err(NetError::Cancelled);
@@ -297,8 +308,8 @@ mod tests {
         assert!(allowed(&resolve_location("github.com", "//evil.example/x")).is_err());
     }
 
-    /// Reaches GitHub, so it is run only by hand: cargo test -- --ignored
-    #[cfg(windows)]
+    /// Reaches GitHub, so it is run only by hand (and by the Mac check on GitHub): cargo test -- --ignored
+    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     #[ignore = "reaches GitHub over the network"]
     fn a_real_release_file_is_followed_through_its_redirect() {

@@ -5,8 +5,8 @@ import { test } from "node:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  addOnProblem, appEntry, baseVersion, changes, checkSignature, compareVersions, downloadUrl, findAsset, makeKey, markOf, MOST_ICON_BYTES, pickReleases, previewMismatch, protectKey, publicOf, releaseEntry, rewrapKey, signBytes, stamp, usesScrypt,
-  windowsVersionFor,
+  addOnProblem, appEntry, baseVersion, changes, checkSignature, compareVersions, downloadUrl, findAsset, macProblem, macReleaseEntry, makeKey, markOf, MOST_ICON_BYTES, pickMacReleases,
+  pickReleases, previewMismatch, protectKey, publicOf, releaseEntry, rewrapKey, sha256FromText, signBytes, stamp, usesScrypt, windowsVersionFor,
 } from "../tools/catalog-lib.mjs";
 import { brandIds, loadBrand, root } from "../tools/brand.mjs";
 import { branded } from "../tools/apply-brand.mjs";
@@ -102,6 +102,43 @@ test("an add-on's entry has its own facts and no program, and a wrong fact is ca
   assert.ok(rows.find((r) => r.name === "GPU Voice Pack (stable)").changed);
 });
 
+test("every Mac app's image pattern matches its disk images and nothing else, and its Mac facts are what a hub accepts", () => {
+  for (const id of brandIds()) {
+    const { dir, apps: sources } = loadBrand(id);
+    const names = JSON.parse(readFileSync(join(dir, "setup-names.json"), "utf8"));
+    const macApps = sources.apps.filter((a) => a.mac);
+    assert.deepEqual(macApps.map((a) => a.id).sort(), Object.keys(names.macImages).sort(), `${id}: setup-names.json lists each Mac app's images`);
+    for (const app of macApps) {
+      assert.equal(macProblem(app.mac), null, `${id}/${app.id}`);
+      const re = new RegExp(app.mac.setupPattern);
+      for (const name of names.macImages[app.id]) {
+        assert.match(name, re, `${id}/${app.id}`);
+        assert.doesNotMatch(`${name}.sha256`, re, `${id}/${app.id}: the checksum file must not match`);
+      }
+      for (const other of [...Object.values(names.setups).flat(), ...names.notSetups]) assert.doesNotMatch(other, re, `${id}/${app.id}: ${other}`);
+    }
+    assert.match(sources.hub.macPattern, /dmg\$$/, `${id}: the hub's own Mac image`);
+  }
+  assert.equal(macProblem({ bundleId: "org.openstage.assess", appName: "OpenAssess.app", setupPattern: "x" }), null);
+  for (const bad of [{ bundleId: "single" }, { bundleId: "org.x;y" }, { bundleId: "org.x", appName: "X" }, { bundleId: "org.x", appName: "../X.app" }]) {
+    assert.ok(macProblem({ appName: "X.app", setupPattern: "x", ...bad }), JSON.stringify(bad));
+  }
+});
+
+test("a Mac release is the newest that has a disk image, without the version Windows lists", () => {
+  const dmg = (v) => ({ name: `A-${v}-mac-apple-silicon.dmg`, size: 5 });
+  const list = [rel("v1.0.3", false, [{ name: "A_1.0.3_x64-setup.exe" }]), rel("v1.0.2", false, [dmg("1.0.2")]), rel("v1.1.0-beta.1", false, [dmg("1.1.0-beta.1")]), rel("v1.0.4", true, [dmg("1.0.4")])];
+  const { stable, preview } = pickMacReleases(list, "^A-.*-mac-apple-silicon\\.dmg$");
+  assert.equal(stable.tag_name, "v1.0.2", "1.0.3 has no Mac image, and a draft never counts");
+  assert.equal(preview.tag_name, "v1.1.0-beta.1");
+  const entry = macReleaseEntry("o/a", stable, dmg("1.0.2"), "ab".repeat(32));
+  assert.deepEqual(Object.keys(entry).sort(), ["releasePage", "sha256", "size", "url", "version"]);
+  assert.equal(entry.url, "https://github.com/o/a/releases/download/v1.0.2/A-1.0.2-mac-apple-silicon.dmg");
+  assert.equal(sha256FromText(`${"8E2B".repeat(16)}  A-1.0.2-mac-apple-silicon.dmg\n`), "8e2b".repeat(16));
+  assert.equal(sha256FromText("not a checksum"), null);
+  assert.equal(sha256FromText("ab".repeat(33)), null, "65 or more digits is not a SHA-256");
+});
+
 test("the change table marks what changed", () => {
   const app = (v) => appEntry({ id: "x", name: "X", mark: {}, repository: "o/x", installedAs: "X", programFile: "x.exe", quietSwitch: ["/P"], expectedSigner: "J" }, null, { version: v, sha256: v }, []);
   const before = { apps: [app("0.1.0-alpha.1")], hub: null, web: [], comingSoon: [] };
@@ -114,6 +151,11 @@ test("the change table marks what changed", () => {
   const fixed = { ...after, apps: [{ ...after.apps[0], preview: { ...after.apps[0].preview, windowsVersion: "0.1.0-alpha.2" } }] };
   assert.ok(changes(after, fixed).find((r) => r.name === "X (other details)")?.changed);
   assert.ok(!changes(fixed, fixed).some((r) => r.changed));
+  // A Mac release appearing, and the hub's own Mac release, are changes too.
+  const mac = { ...fixed, apps: [{ ...fixed.apps[0], mac: { bundleId: "o.x", appName: "X.app", stable: { version: "1.0.0", sha256: "a" }, preview: null } }] };
+  assert.ok(changes(fixed, mac).find((r) => r.name === "X (Mac stable)")?.changed);
+  assert.ok(!changes(mac, mac).some((r) => r.changed));
+  assert.ok(changes(mac, { ...mac, hubMac: { version: "1.1.0", sha256: "b" } }).find((r) => r.name === "The hub itself (Mac)")?.changed);
 });
 
 test("a catalog signed with the hub key checks out, and one changed byte does not", () => {
