@@ -501,6 +501,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(target_os = "macos"))] // gives the app through Windows' installed apps list, which a Mac does not have; the same logic runs there
     fn the_exact_release_is_known_when_the_hub_installed_it() {
         let a = app("x", None, Some("0.2.0-alpha.5"));
         let mut saved = Saved::default();
@@ -515,6 +516,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(target_os = "macos"))] // gives the app through Windows' installed apps list, which a Mac does not have; the same logic runs there
     fn an_app_installed_before_the_hub_compares_by_windows_numbers_only() {
         let a = app("x", None, Some("0.2.0-alpha.5"));
         let v = app_view(&a, &[entry("App x", "0.2.0")], &Saved::default(), true);
@@ -541,6 +543,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(target_os = "macos"))] // gives the app through Windows' installed apps list, which a Mac does not have; the same logic runs there
     fn update_all_takes_the_apps_with_updates_and_leaves_open_ones_to_last() {
         let a = app("a", None, Some("0.2.0-alpha.5"));
         let b = app("b", None, Some("0.2.0-alpha.5"));

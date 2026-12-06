@@ -576,6 +576,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(target_os = "macos"))] // gives the app through Windows' installed apps list, which a Mac does not have; the same logic runs there
     fn an_app_is_found_by_the_name_windows_lists_and_its_folder_known() {
         let list = vec![
             Installed { display_name: "OpenStage Author".into(), install_location: Some(r"C:\A".into()), ..Default::default() },
