@@ -1,19 +1,21 @@
-# Builds the Mac hubs (OpenStage Hub and Prism Hub) for Apple silicon Macs on a GitHub Mac runner, each signed with the Developer ID
-# certificate and notarized by Apple, as a disk image (.dmg).
+# Builds the Mac hubs (Prism Hub and OpenStage Hub) for Apple silicon Macs on a GitHub Mac, from the same code and brand folders.
 #
-# It always builds a release tag, never a loose commit, so each image matches a tagged version exactly. Two ways to start it:
-#   - Push a tag such as v1.1.0: the build starts on its own.
-#   - Actions -> Mac hubs -> Run workflow, and type an existing tag.
+# Three ways it runs:
+#   - A push to main (or to a Mac work branch, claude/mac-*) that changes the hub: an UNSIGNED check build of both hubs. It proves the
+#     Mac app builds and its tests pass, and keeps nothing to install.
+#   - Actions -> "Mac hubs" -> Run workflow, with the tag box left empty: a signed and notarized TEST build of the chosen branch, for the
+#     hub chosen in the brand box (Prism Hub unless changed), kept on the run's page as a .dmg to try. No release is made or changed.
+#   - The same with a release tag typed in (for example v1.1.0), or pushing that tag: a signed and notarized build of exactly that tag.
+#     OpenStage Hub's .dmg is attached to that tag's DRAFT release in this repository (a draft is made if there is none). Nothing here
+#     ever publishes a release, and a published release is never changed. Prism Hub's .dmg stays on the run's page: its releases are in
+#     the prism-hub repository, which this workflow cannot change, so it is added there by hand (docs/releasing.md).
 #
-# Jobs, so the project's own code never runs with write access:
-#   build    once per hub: checks out the tag, runs the tests, builds, signs and notarizes the image, checks the result, and keeps it
-#            (with its SHA-256) on the run's page. Read-only access.
-#   release  runs none of the project's code. It attaches OpenStage Hub's image to the tag's release in this repository, making a draft
-#            release if there is none. It only ever adds to a draft: a published release is left as it is, and nothing here publishes one.
-#            Prism Hub's image stays on the run's page: its releases are in the prism-hub repository, which this workflow cannot change,
-#            so it is added there by hand with the Windows setup (docs/releasing.md).
+# Two jobs, so the project's own code never runs with write access:
+#   build    once per hub: tests, builds, signs, notarizes and checks the .dmg. Read-only access.
+#   release  runs none of the project's code; it only attaches OpenStage Hub's .dmg to the draft. Only with a tag.
 #
-# Repository secrets (Settings -> Secrets and variables -> Actions), the same ones every Mac app in both suites is signed with:
+# Repository secrets (Settings -> Secrets and variables -> Actions), used only by a signed build, the same ones every Mac app in both
+# suites is signed with:
 #   APPLE_CERTIFICATE           the Developer ID Application certificate, .p12 in base64
 #   APPLE_CERTIFICATE_PASSWORD  the password chosen when exporting that .p12
 #   APPLE_ID                    the Apple account email
@@ -21,38 +23,62 @@
 # The signing identity and the team ID are read from the certificate itself. The team must be the one in the brand's brand.json
 # (macTeamId), because the hub accepts only apps signed by that team.
 #
+# The Mac settings are in src-tauri/tauri.mac.conf.json (an app and a .dmg, hardened runtime, macOS 11 or later), laid over the brand's
+# tauri.conf.json (tools/apply-brand.mjs).
+#
 # Actions are pinned to full commit SHAs; the version is in the comment.
 name: Mac hubs
 
 on:
   push:
+    branches: [main, "claude/mac-*"]
     tags: ["v*"]
+    paths:
+      - "src/**"
+      - "src-tauri/**"
+      - "brands/**"
+      - "tools/**"
+      - "tests/**"
+      - "*.html"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.ts"
+      - "tsconfig.json"
+      - ".github/workflows/mac.yml"
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build, for example v1.1.0"
-        required: true
+        description: "Release tag to build and attach to its draft release, for example v1.1.0. Leave empty for a test build of the branch."
+        required: false
+        default: ""
+      brand:
+        description: "Which hub to build"
+        type: choice
+        options: [prism, openstage, both]
+        default: prism
 
 permissions:
   contents: read
 
 env:
-  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || '') }}
+  SIGN: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) && 'yes' || 'no' }}
 
 jobs:
   build:
-    runs-on: macos-latest # an Apple silicon runner
+    runs-on: macos-15 # an Apple silicon runner
     timeout-minutes: 90
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        brand: [openstage, prism]
+        brand: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.brand != 'both' && format('["{0}"]', inputs.brand) || '["prism","openstage"]') }}
     env:
       HUB_BRAND: ${{ matrix.brand }}
     steps:
       - name: Check the tag
+        if: env.TAG != ''
         run: |
           if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Not a release tag: $TAG (expected vX.Y.Z)"
@@ -61,10 +87,11 @@ jobs:
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: refs/tags/${{ env.TAG }}
+          ref: ${{ env.TAG != '' && format('refs/tags/{0}', env.TAG) || github.ref }}
           persist-credentials: false
 
       - name: Check the version matches the tag
+        if: env.TAG != ''
         run: |
           for v in \
             "$(node -p 'require("./package.json").version')" \
@@ -79,10 +106,15 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
+          cache: npm
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch, 2026-11
         with:
           toolchain: stable
           targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.brand }}
 
       - name: Libraries, and the tests
         run: |
@@ -93,14 +125,14 @@ jobs:
           npm run build
           (cd src-tauri && cargo test --locked)
 
-      # The signing identity ("Developer ID Application: Name (TEAMID)") and the team ID are read from the certificate in a throwaway
-      # keychain, which is deleted at once. The Tauri build then imports the certificate itself.
+      # The signing identity ("Developer ID Application: Name (TEAMID)") and the team ID are read from the certificate, which is put in a
+      # keychain of this run's own; Tauri finds it there.
       #
       # A .p12 exported by OpenSSL 3 uses encryption the Mac keychain cannot read ("MAC verification failed"). If OpenSSL opens it with the
       # password, it is re-packed with the older algorithms for this run only; if OpenSSL cannot open it either, the password secret is wrong.
-      # The certificate the build uses is kept in $RUNNER_TEMP/sign.p12 and deleted by the last step; it never goes into the job's
-      # environment file.
-      - name: Read the signing identity from the certificate
+      # The keychain and the certificate copy are deleted by the last step.
+      - name: Put the certificate in a keychain for this run
+        if: env.SIGN == 'yes'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -112,13 +144,15 @@ jobs:
           umask 077
           p12="$RUNNER_TEMP/sign.p12"
           pem="$RUNNER_TEMP/cert.pem"
-          kc="$RUNNER_TEMP/identity-probe.keychain-db"
+          kc="$RUNNER_TEMP/build.keychain-db"
           kcpw="$(uuidgen)"
-          trap 'security delete-keychain "$kc" 2>/dev/null || true; rm -f "$pem"' EXIT
+          trap 'rm -f "$pem"' EXIT
           printf '%s' "$APPLE_CERTIFICATE" | tr -d ' \r\n' | base64 --decode > "$p12"
           ossl=/opt/homebrew/opt/openssl@3/bin/openssl
           [ -x "$ossl" ] || ossl="$(command -v openssl)"
           security create-keychain -p "$kcpw" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$kcpw" "$kc"
           if ! security import "$p12" -k "$kc" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign >/dev/null; then
             if ! "$ossl" pkcs12 -in "$p12" -passin env:APPLE_CERTIFICATE_PASSWORD -noout 2>/dev/null; then
               echo "::error::Neither the Mac keychain nor OpenSSL can open the certificate with APPLE_CERTIFICATE_PASSWORD."
@@ -130,7 +164,9 @@ jobs:
             rm -f "$pem"
             security import "$p12" -k "$kc" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign >/dev/null
           fi
-          identity="$(security find-identity -p codesigning "$kc" | sed -n 's/.*"\(Developer ID Application: .*\)".*/\1/p' | head -1)"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kcpw" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          identity="$(security find-identity -v -p codesigning "$kc" | sed -n 's/.*"\(Developer ID Application: .*\)".*/\1/p' | head -1)"
           if [ -z "$identity" ]; then
             echo "::error::The certificate is not a Developer ID Application certificate with its private key."
             exit 1
@@ -145,29 +181,48 @@ jobs:
           echo "APPLE_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
           echo "APPLE_TEAM_ID=$team" >> "$GITHUB_ENV"
 
-      # The Tauri build signs the app with the hardened runtime, sends it to Apple's notary service, waits for the answer and staples the
-      # ticket. Only the local (locked) Tauri CLI is used.
-      - name: Build, sign and notarize
+      # A signed build: Tauri signs the app with the hardened runtime, sends it to Apple's notary service, waits for the answer and staples
+      # the ticket. Only the local (locked) Tauri CLI is used.
+      - name: Build the app
         env:
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_ID: ${{ env.SIGN == 'yes' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ env.SIGN == 'yes' && secrets.APPLE_PASSWORD || '' }}
         run: |
-          APPLE_CERTIFICATE="$(base64 -i "$RUNNER_TEMP/sign.p12" | tr -d '\n')"
-          echo "::add-mask::$APPLE_CERTIFICATE"
-          export APPLE_CERTIFICATE
-          node_modules/.bin/tauri build --target aarch64-apple-darwin --bundles app,dmg
+          if [ "$SIGN" = yes ]; then
+            node_modules/.bin/tauri build --target aarch64-apple-darwin --config src-tauri/tauri.mac.conf.json --bundles app,dmg
+          else
+            node_modules/.bin/tauri build --target aarch64-apple-darwin --config src-tauri/tauri.mac.conf.json --bundles app --no-sign
+          fi
 
-      - name: Check the app, its signature and the notarization
+      # What must be inside: the brand's name, identifier and version, the licence and notices, every program for Apple silicon, and no
+      # development switch (tools/dev-switches.mjs). The checks change nothing inside the app.
+      - name: Check the app's contents
         run: |
-          bundle=src-tauri/target/aarch64-apple-darwin/release/bundle
-          app="$(ls -d "$bundle"/macos/*.app | head -1)"
-          dmg="$(ls "$bundle"/dmg/*.dmg | head -1)"
-          id="$(node -p "require('./brands/$HUB_BRAND/brand.json').identifier")"
+          app="$(ls -d src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app | head -1)"
+          echo "App: $app"
+          b="./brands/$HUB_BRAND/brand.json"
+          name="$(node -p "require('$b').productName")"
+          id="$(node -p "require('$b').identifier")"
+          exe="$(node -p "require('$b').programName")"
+          version="$(node -p 'require("./src-tauri/tauri.base.json").version')"
           plist="$app/Contents/Info.plist"
+          [ "$(basename "$app")" = "$name.app" ] || { echo "::error::The app is not named $name.app"; exit 1; }
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = "$id" ] || { echo "::error::The app's bundle identifier is not $id"; exit 1; }
-          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "${TAG#v}" ] || { echo "::error::The app's version is not ${TAG#v}"; exit 1; }
-          # No development switch may be in a release program (tools/dev-switches.mjs).
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "$version" ] || { echo "::error::The app's version is not $version"; exit 1; }
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")" = "$exe" ] || { echo "::error::The app's program is not $exe"; exit 1; }
+          echo "Needs macOS $(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$plist") or later."
+          test -x "$app/Contents/MacOS/$exe" || { echo "::error::The program is not inside the app."; exit 1; }
+          for f in LICENSE.txt NOTICE.txt; do
+            test -s "$app/Contents/Resources/$f" || { echo "::error::$f is not inside the app."; exit 1; }
+          done
+          bad=0
+          while IFS= read -r -d '' f; do
+            if file -b "$f" | grep -q 'Mach-O'; then
+              file -b "$f" | grep -q arm64 || { echo "::error::Not for Apple silicon: $f"; bad=1; }
+              file -b "$f" | grep -q x86_64 && { echo "::error::Has an Intel part: $f"; bad=1; }
+            fi
+          done < <(find "$app" -type f -print0)
+          [ "$bad" = 0 ] || exit 1
           node --input-type=module -e "
             import { namingDevSwitches } from './tools/dev-switches.mjs';
             import { readdirSync } from 'node:fs';
@@ -175,46 +230,71 @@ jobs:
             const found = namingDevSwitches(readdirSync(dir).map((f) => dir + '/' + f));
             if (found.length) { console.error('::error::Development switches in', JSON.stringify(found)); process.exit(1); }
           " "$app/Contents/MacOS"
+
+      - name: Check the signature and the notarization
+        if: env.SIGN == 'yes'
+        run: |
+          app="$(ls -d src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app | head -1)"
+          dmg="$(ls src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg | head -1)"
+          id="$(node -p "require('./brands/$HUB_BRAND/brand.json').identifier")"
+          team="$(node -p "require('./brands/$HUB_BRAND/brand.json').macTeamId")"
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign -dv --verbose=2 "$app" 2>&1 | grep -E '^(Authority|TeamIdentifier|Runtime Version|flags)'
+          while IFS= read -r -d '' f; do
+            if file -b "$f" | grep -q 'Mach-O'; then
+              codesign -dv "$f" 2>&1 | grep -q 'flags=.*runtime' || { echo "::error::$f lacks the hardened runtime."; exit 1; }
+              codesign -dv "$f" 2>&1 | grep -q "TeamIdentifier=$team" || { echo "::error::$f is not signed by team $team."; exit 1; }
+            fi
+          done < <(find "$app/Contents" -type f -print0)
           xcrun stapler validate "$app"
           spctl --assess --type execute --verbose=2 "$app"
-          # The app inside the image must be the signed, stapled one, and meet the same requirement the hub checks for every app.
-          team="$(node -p "require('./brands/$HUB_BRAND/brand.json').macTeamId")"
+          # The app inside the image must be the signed, stapled one, and meet the same requirement the hub checks for every app
+          # (src-tauri/src/mac/jobs.rs), so the hub can update itself from it.
           req="anchor apple generic and identifier \"$id\" and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"$team\""
           mnt="$(mktemp -d)"
           yes | hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mnt" "$dmg" >/dev/null
           inner="$(ls -d "$mnt"/*.app | head -1)"
           ok=0
-          codesign --verify --deep --strict -R "=$req" "$inner" && xcrun stapler validate "$inner" && ok=1
+          codesign --verify --deep --strict -R "=$req" "$inner" && xcrun stapler validate "$inner" && spctl --assess --type execute "$inner" && ok=1
           hdiutil detach "$mnt" >/dev/null
-          [ "$ok" = 1 ] || { echo "::error::The app inside the .dmg is not signed by team $team and stapled."; exit 1; }
+          [ "$ok" = 1 ] || { echo "::error::The app inside the .dmg is not signed by team $team, notarized and stapled."; exit 1; }
 
-      # Named <Product-Name>-<version>-mac-apple-silicon.dmg, the name the catalog script looks for (hub.macPattern in apps.json).
+      # <Product-Name>-<version>-mac-apple-silicon.dmg for a release (the name the catalog script looks for: hub.macPattern in apps.json);
+      # <Product-Name>-test-<commit>-mac-apple-silicon.dmg for a test build, which the catalog script never matches.
       - name: Name the image
+        id: dmg
+        if: env.SIGN == 'yes'
         run: |
           product="$(node -p "require('./brands/$HUB_BRAND/brand.json').productName.replace(/ /g, '-')")"
-          name="$product-${TAG#v}-mac-apple-silicon.dmg"
+          if [ -n "$TAG" ]; then label="${TAG#v}"; else label="test-$(git rev-parse --short HEAD)"; fi
+          name="$product-$label-mac-apple-silicon.dmg"
           mkdir -p out
           cp src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg "out/$name"
           (cd out && shasum -a 256 "$name" > "$name.sha256")
           echo "SHA-256: \`$(cut -d' ' -f1 "out/$name.sha256")\`  $name" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: env.SIGN == 'yes'
         with:
           name: mac-${{ matrix.brand }}
           path: out/
           if-no-files-found: error
 
-      - name: Remove the certificate copy
+      - name: Remove the keychain and the certificate copy
         if: always()
-        run: rm -f "$RUNNER_TEMP/sign.p12" "$RUNNER_TEMP/cert.pem"
+        run: |
+          security delete-keychain "$RUNNER_TEMP/build.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/sign.p12" "$RUNNER_TEMP/cert.pem"
 
   release:
     needs: build
+    # Only with a tag, and only when OpenStage Hub was built (a tag push builds both).
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.tag != '' && inputs.brand != 'prism') ||
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
     runs-on: ubuntu-latest
     permissions:
-      contents: write # to attach the image to the release
+      contents: write # to attach the image to the draft release
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
