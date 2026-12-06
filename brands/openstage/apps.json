@@ -19,7 +19,8 @@
       "programFile": "openstage-editor.exe",
       "quietSwitch": ["/P"],
       "expectedSigner": "Jason Wrench",
-      "setupPattern": "^OpenStage-Author.*[Ss]etup\\.exe$"
+      "setupPattern": "^OpenStage-Author.*[Ss]etup\\.exe$",
+      "mac": { "bundleId": "com.openstageauthor.editor", "appName": "OpenStage Author.app", "setupPattern": "^OpenStage-Author-[0-9].*-mac-apple-silicon\\.dmg$" }
     },
     {
       "id": "openstage-recorder",
@@ -32,6 +33,7 @@
       "quietSwitch": ["/P"],
       "expectedSigner": "Jason Wrench",
       "setupPattern": "^OpenStage[-.]Recorder.*[Ss]etup\\.exe$",
+      "mac": { "bundleId": "com.openstageauthor.recorder", "appName": "OpenStage Recorder.app", "setupPattern": "^OpenStage-Recorder-[0-9].*-mac-apple-silicon\\.dmg$" },
       "extras": [
         { "name": "Portable copy", "description": "Runs without installing", "pattern": "^OpenStage-Recorder.*portable\\.zip$" }
       ]
@@ -61,6 +63,7 @@
       "quietSwitch": ["/P"],
       "expectedSigner": "Jason Wrench",
       "setupPattern": "^OpenExplainer.*[Ss]etup\\.exe$",
+      "mac": { "bundleId": "org.openstage.capture", "appName": "OpenStage Capture.app", "setupPattern": "^OpenStage-Capture-[0-9].*-mac-apple-silicon\\.dmg$" },
       "ignoreTags": ["v0.1.1", "v0.1.0"],
       "_ignoreTags": "Published before code signing began (OpenExplainer signs from 0.2.0 alpha 3), so the hub cannot install them. Remove a tag here if that release is re-published signed."
     },
@@ -75,7 +78,8 @@
       "quietSwitch": ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER"],
       "quietUninstallSwitch": ["/SILENT", "/SUPPRESSMSGBOXES"],
       "expectedSigner": "Jason Wrench",
-      "setupPattern": "^OpenStage-Capture-Express.*[Ss]etup\\.exe$"
+      "setupPattern": "^OpenStage-Capture-Express.*[Ss]etup\\.exe$",
+      "mac": { "bundleId": "org.openstage.capture-express", "appName": "OpenStage Capture Express.app", "setupPattern": "^OpenStage-Capture-Express-[0-9].*-mac-apple-silicon\\.dmg$" }
     },
     {
       "id": "openstage-guide",
@@ -113,6 +117,7 @@
       "quietSwitch": ["/P"],
       "expectedSigner": "Jason Wrench",
       "setupPattern": "^OpenStage[-. _]Studio.*[Ss]etup\\.exe$",
+      "mac": { "bundleId": "org.openstage.studio", "appName": "OpenStage Studio.app", "setupPattern": "^OpenStage-Studio-[0-9].*-mac-apple-silicon\\.dmg$" },
       "listedBeforeRelease": true,
       "_listedBeforeRelease": "Listed under Desktop now (Jason's choice, 2026-11-17), its row reading No release yet with no Install button, until its repository is public with a published, signed release; from then on the catalog script lists that release and Install appears, with no change here."
     },
