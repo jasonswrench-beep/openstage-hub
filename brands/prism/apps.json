@@ -4,7 +4,7 @@
   "hub": {
     "repository": "jasonswrench-beep/prism-hub",
     "setupPattern": "^Prism-Hub-.*-Setup\\.exe$",
-    "macPattern": "^Prism-Hub-.*-mac-apple-silicon\\.dmg$"
+    "macPattern": "^Prism-Hub-[0-9].*-mac-apple-silicon\\.dmg$"
   },
   "apps": [
     {
@@ -18,7 +18,7 @@
       "quietSwitch": ["/P"],
       "expectedSigner": "Jason Wrench",
       "setupPattern": "^PrismQDA_.*_x64-setup\\.exe$",
-      "mac": { "bundleId": "io.github.jasonswrench-beep.prismqda", "appName": "PrismQDA.app", "setupPattern": "^PrismQDA-.*-mac-apple-silicon\\.dmg$" },
+      "mac": { "bundleId": "io.github.jasonswrench-beep.prismqda", "appName": "PrismQDA.app", "setupPattern": "^PrismQDA-[0-9].*-mac-apple-silicon\\.dmg$" },
       "windowsListsFullVersion": true,
       "_windowsListsFullVersion": "Its installer is built with the whole version (0.1.0-beta.3 at v0.1.0-beta.3), as Prism Transcribe's is, and Windows lists what the installer is built with (seen with Transcribe on 2026-11-18). Not yet seen with PrismQDA itself: TESTING-TODO.md.",
       "extras": [
@@ -36,7 +36,7 @@
       "quietSwitch": ["/P"],
       "expectedSigner": "Jason Wrench",
       "setupPattern": "^PrismStatistics_.*_x64-setup\\.exe$",
-      "mac": { "bundleId": "io.github.jasonswrench-beep.prismstatistics", "appName": "PrismStatistics.app", "setupPattern": "^PrismStatistics-.*-mac-apple-silicon\\.dmg$" }
+      "mac": { "bundleId": "io.github.jasonswrench-beep.prismstatistics", "appName": "PrismStatistics.app", "setupPattern": "^PrismStatistics-[0-9].*-mac-apple-silicon\\.dmg$" }
     },
     {
       "id": "prism-reference-manager",
@@ -49,7 +49,7 @@
       "quietSwitch": ["/P"],
       "expectedSigner": "Jason Wrench",
       "setupPattern": "^Prism-Reference-Manager-.*-setup\\.exe$",
-      "mac": { "bundleId": "org.prism.referencemanager", "appName": "Prism Reference Manager.app", "setupPattern": "^Prism-Reference-Manager-.*-mac-apple-silicon\\.dmg$" },
+      "mac": { "bundleId": "org.prism.referencemanager", "appName": "Prism Reference Manager.app", "setupPattern": "^Prism-Reference-Manager-[0-9].*-mac-apple-silicon\\.dmg$" },
       "extras": [
         { "name": "Portable copy", "description": "Runs without installing", "pattern": "^Prism-Reference-Manager-.*-portable\\.zip$" },
         { "name": "Browser add-on", "description": "Saves pages and PDFs from your browser into the library", "pattern": "^Prism-Reference-Manager-.*-browser-capture\\.zip$" }
@@ -66,7 +66,7 @@
       "quietSwitch": ["/P"],
       "expectedSigner": "Jason Wrench",
       "setupPattern": "^Prism-Transcribe_.*_x64-setup\\.exe$",
-      "mac": { "bundleId": "io.github.jasonswrench-beep.prismtranscribe", "appName": "Prism Transcribe.app", "setupPattern": "^Prism-Transcribe-.*-mac-apple-silicon\\.dmg$" },
+      "mac": { "bundleId": "io.github.jasonswrench-beep.prismtranscribe", "appName": "Prism Transcribe.app", "setupPattern": "^Prism-Transcribe-[0-9].*-mac-apple-silicon\\.dmg$" },
       "windowsListsFullVersion": true,
       "_windowsListsFullVersion": "Its installer is built with the whole version (0.1.0-alpha.1), and Windows lists that, not 0.1.0 (seen on 2026-11-18)."
     },
@@ -81,7 +81,7 @@
       "quietSwitch": ["/P"],
       "expectedSigner": "Jason Wrench",
       "setupPattern": "^Prism[-. _]Survey_.*_x64-setup\\.exe$",
-      "mac": { "bundleId": "io.github.jasonswrench-beep.prismsurvey", "appName": "Prism Survey.app", "setupPattern": "^Prism-Survey-.*-mac-apple-silicon\\.dmg$" }
+      "mac": { "bundleId": "io.github.jasonswrench-beep.prismsurvey", "appName": "Prism Survey.app", "setupPattern": "^Prism-Survey-[0-9].*-mac-apple-silicon\\.dmg$" }
     }
   ],
   "web": [],

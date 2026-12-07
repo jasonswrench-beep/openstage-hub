@@ -106,12 +106,14 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-          cache: npm
+          # A signed build compiles everything from its own commit: no cache saved by an earlier build.
+          cache: ${{ env.SIGN != 'yes' && 'npm' || '' }}
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch, 2026-11
         with:
           toolchain: stable
           targets: aarch64-apple-darwin
-      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - if: env.SIGN != 'yes'
+        uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
         with:
           workspaces: src-tauri
           key: ${{ matrix.brand }}
@@ -146,7 +148,7 @@ jobs:
           pem="$RUNNER_TEMP/cert.pem"
           kc="$RUNNER_TEMP/build.keychain-db"
           kcpw="$(uuidgen)"
-          trap 'rm -f "$pem"' EXIT
+          trap 'rm -f "$pem" "$p12"' EXIT
           printf '%s' "$APPLE_CERTIFICATE" | tr -d ' \r\n' | base64 --decode > "$p12"
           ossl=/opt/homebrew/opt/openssl@3/bin/openssl
           [ -x "$ossl" ] || ossl="$(command -v openssl)"
