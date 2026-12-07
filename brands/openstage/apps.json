@@ -151,6 +151,20 @@
       "hiddenUntilRepositoryExists": true,
       "comingSoonUntilReleased": true,
       "_hiddenUntilRepositoryExists": "Left out of the catalog until the repository exists (private is enough), then listed under Coming soon until it is public with a signed release. The program file and quiet switch are what a Tauri app made like the others would have; check them when its first release is made."
+    },
+    {
+      "id": "openstage-narrate",
+      "name": "OpenStage Narrate",
+      "mark": { "letters": "na", "color": "#0D1B2E", "icon": "icons/openstage-narrate.png" },
+      "description": "Audiobook recording and production",
+      "repository": "jasonswrench-beep/OpenStage_Narrate",
+      "installedAs": "OpenStage Narrate",
+      "programFile": "openstage-narrate.exe",
+      "quietSwitch": ["/P"],
+      "expectedSigner": "Jason Wrench",
+      "setupPattern": "^OpenStage[-. _]Narrate.*[Ss]etup\\.exe$",
+      "listedBeforeRelease": true,
+      "_listedBeforeRelease": "Added 2026-12-06 and listed under Desktop as a release (Jason's choice), as for OpenStage Studio: its row reads No release yet until its public repository has a published, signed release, then Install appears with no change here. Program file, name and icon are from Narrate's own tauri.conf.json (NSIS, current user). Windows only for now, so a Mac hub shows it under Coming soon."
     }
   ],
   "web": [

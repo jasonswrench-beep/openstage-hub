@@ -10,7 +10,8 @@
     "pdf-remediator": ["PDF-Remediator-Setup.exe"],
     "openstage-studio": ["OpenStage-Studio-1.0.1-Setup.exe", "OpenStage.Studio_0.1.0_x64-setup.exe", "OpenStage-Studio-0.1.0-alpha.1-Setup.exe"],
     "openstage-package-doctor": ["OpenStage-Package-Doctor-1.0.0-Setup.exe", "OpenStage.Package.Doctor_0.1.0_x64-setup.exe", "OpenStage-Package-Doctor-0.1.0-alpha.1-Setup.exe"],
-    "openstage-rehearse": ["OpenStage.Rehearse_0.1.0_x64-setup.exe", "OpenStage-Rehearse-0.1.0-alpha.1-Setup.exe"]
+    "openstage-rehearse": ["OpenStage.Rehearse_0.1.0_x64-setup.exe", "OpenStage-Rehearse-0.1.0-alpha.1-Setup.exe"],
+    "openstage-narrate": ["OpenStage.Narrate_0.0.2_x64-setup.exe", "OpenStage-Narrate-0.1.0-preview.1-Setup.exe"]
   },
   "macImages": {
     "openassess": ["OpenAssess-1.0.2-mac-apple-silicon.dmg"],
