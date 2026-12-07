@@ -6,7 +6,7 @@
   "hub": {
     "repository": "jasonswrench-beep/openstage-hub",
     "setupPattern": "^OpenStage-Hub-.*-Setup\\.exe$",
-    "macPattern": "^OpenStage-Hub-.*-mac-apple-silicon\\.dmg$"
+    "macPattern": "^OpenStage-Hub-[0-9].*-mac-apple-silicon\\.dmg$"
   },
   "apps": [
     {
@@ -47,7 +47,7 @@
       "quietSwitch": ["/P"],
       "expectedSigner": "Jason Wrench",
       "setupPattern": "^OpenAssess.*[Ss]etup\\.exe$",
-      "mac": { "bundleId": "org.openstage.assess", "appName": "OpenAssess.app", "setupPattern": "^OpenAssess-.*-mac-apple-silicon\\.dmg$" }
+      "mac": { "bundleId": "org.openstage.assess", "appName": "OpenAssess.app", "setupPattern": "^OpenAssess-[0-9].*-mac-apple-silicon\\.dmg$" }
     },
     {
       "id": "openexplainer",
@@ -88,7 +88,7 @@
       "quietSwitch": ["/P"],
       "expectedSigner": "Jason Wrench",
       "setupPattern": "^OpenStage-Guide.*[Ss]etup\\.exe$",
-      "mac": { "bundleId": "org.openstage.guide", "appName": "OpenStage Guide.app", "setupPattern": "^OpenStage-Guide-.*-mac-apple-silicon\\.dmg$" }
+      "mac": { "bundleId": "org.openstage.guide", "appName": "OpenStage Guide.app", "setupPattern": "^OpenStage-Guide-[0-9].*-mac-apple-silicon\\.dmg$" }
     },
     {
       "id": "pdf-remediator",
@@ -128,7 +128,7 @@
       "quietSwitch": ["/P"],
       "expectedSigner": "Jason Wrench",
       "setupPattern": "^OpenStage[-. _]Package[-. _]Doctor.*[Ss]etup\\.exe$",
-      "mac": { "bundleId": "com.openstageauthor.packagedoctor", "appName": "OpenStage Package Doctor.app", "setupPattern": "^OpenStage-Package-Doctor-.*-mac-apple-silicon\\.dmg$" },
+      "mac": { "bundleId": "com.openstageauthor.packagedoctor", "appName": "OpenStage Package Doctor.app", "setupPattern": "^OpenStage-Package-Doctor-[0-9].*-mac-apple-silicon\\.dmg$" },
       "listedBeforeRelease": true,
       "_listedBeforeRelease": "As for OpenStage Studio. The program file and quiet switch are what a Tauri app made like the others would have; check them when its first release is made."
     },

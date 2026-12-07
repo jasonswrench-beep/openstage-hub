@@ -118,6 +118,13 @@ test("every Mac app's image pattern matches its disk images and nothing else, an
       for (const other of [...Object.values(names.setups).flat(), ...names.notSetups]) assert.doesNotMatch(other, re, `${id}/${app.id}: ${other}`);
     }
     assert.match(sources.hub.macPattern, /dmg\$$/, `${id}: the hub's own Mac image`);
+    const hubRe = new RegExp(sources.hub.macPattern);
+    assert.ok(names.hubImages?.length, `${id}: setup-names.json lists the hub's own Mac images`);
+    for (const name of names.hubImages) {
+      assert.match(name, hubRe, `${id}: the hub's own Mac image`);
+      assert.doesNotMatch(`${name}.sha256`, hubRe, `${id}: the hub's checksum file must not match`);
+    }
+    for (const other of [...Object.values(names.macImages).flat(), ...names.notSetups]) assert.doesNotMatch(other, hubRe, `${id}: hub image pattern, ${other}`);
   }
   assert.equal(macProblem({ bundleId: "org.openstage.assess", appName: "OpenAssess.app", setupPattern: "x" }), null);
   for (const bad of [{ bundleId: "single" }, { bundleId: "org.x;y" }, { bundleId: "org.x", appName: "X" }, { bundleId: "org.x", appName: "../X.app" }]) {
