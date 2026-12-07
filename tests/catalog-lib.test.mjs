@@ -121,8 +121,14 @@ test("every Mac app's image pattern matches its disk images and nothing else, an
       for (const other of [...Object.values(names.setups).flat(), ...names.notSetups]) assert.doesNotMatch(other, re, `${id}/${app.id}: ${other}`);
     }
     assert.match(sources.hub.macPattern, /dmg\$$/, `${id}: the hub's own Mac image`);
-    const hubName = JSON.parse(readFileSync(join(dir, "brand.json"), "utf8")).productName.replace(/ /g, "-");
     const hubRe = new RegExp(sources.hub.macPattern);
+    assert.ok(names.hubImages?.length, `${id}: setup-names.json lists the hub's own Mac images`);
+    for (const name of names.hubImages) {
+      assert.match(name, hubRe, `${id}: the hub's own Mac image`);
+      assert.doesNotMatch(`${name}.sha256`, hubRe, `${id}: the hub's checksum file must not match`);
+    }
+    for (const other of [...Object.values(names.macImages).flat(), ...names.notSetups]) assert.doesNotMatch(other, hubRe, `${id}: hub image pattern, ${other}`);
+    const hubName = JSON.parse(readFileSync(join(dir, "brand.json"), "utf8")).productName.replace(/ /g, "-");
     assert.match(`${hubName}-1.1.0-mac-apple-silicon.dmg`, hubRe, `${id}: the hub's release image`);
     assert.doesNotMatch(`${hubName}-1.1.0-mac-apple-silicon.dmg.sha256`, hubRe, `${id}: the hub's checksum file`);
     assert.doesNotMatch(`${hubName}-test-b5e3235-mac-apple-silicon.dmg`, hubRe, `${id}: the hub's test image`);
