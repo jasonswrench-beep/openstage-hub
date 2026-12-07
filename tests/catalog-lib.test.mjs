@@ -113,6 +113,9 @@ test("every Mac app's image pattern matches its disk images and nothing else, an
       const re = new RegExp(app.mac.setupPattern);
       for (const name of names.macImages[app.id]) {
         assert.match(name, re, `${id}/${app.id}`);
+        const testImage = name.replace(/-[0-9][^-]*-mac-apple-silicon\.dmg$/, "-test-3f8349c-mac-apple-silicon.dmg");
+        assert.notEqual(testImage, name, `${id}/${app.id}: ${name} is named <Name>-<version>-mac-apple-silicon.dmg`);
+        assert.doesNotMatch(testImage, re, `${id}/${app.id}: a test image must not match`);
         assert.doesNotMatch(`${name}.sha256`, re, `${id}/${app.id}: the checksum file must not match`);
       }
       for (const other of [...Object.values(names.setups).flat(), ...names.notSetups]) assert.doesNotMatch(other, re, `${id}/${app.id}: ${other}`);
@@ -125,6 +128,10 @@ test("every Mac app's image pattern matches its disk images and nothing else, an
       assert.doesNotMatch(`${name}.sha256`, hubRe, `${id}: the hub's checksum file must not match`);
     }
     for (const other of [...Object.values(names.macImages).flat(), ...names.notSetups]) assert.doesNotMatch(other, hubRe, `${id}: hub image pattern, ${other}`);
+    const hubName = JSON.parse(readFileSync(join(dir, "brand.json"), "utf8")).productName.replace(/ /g, "-");
+    assert.match(`${hubName}-1.1.0-mac-apple-silicon.dmg`, hubRe, `${id}: the hub's release image`);
+    assert.doesNotMatch(`${hubName}-1.1.0-mac-apple-silicon.dmg.sha256`, hubRe, `${id}: the hub's checksum file`);
+    assert.doesNotMatch(`${hubName}-test-b5e3235-mac-apple-silicon.dmg`, hubRe, `${id}: the hub's test image`);
   }
   assert.equal(macProblem({ bundleId: "org.openstage.assess", appName: "OpenAssess.app", setupPattern: "x" }), null);
   for (const bad of [{ bundleId: "single" }, { bundleId: "org.x;y" }, { bundleId: "org.x", appName: "X" }, { bundleId: "org.x", appName: "../X.app" }]) {

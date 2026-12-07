@@ -162,7 +162,7 @@ Checked by the build agent on 2026-11-28, not released (comes with 1.0.2): `npm 
 Built by the build agent on 2026-12-06, not released yet. Checked on this PC: the Mac code type-checks for Apple silicon as each hub; `npm test` (23 tests) and `npm run typecheck` pass; built as each hub for Windows, `cargo test` passes 48 tests; the catalog script's dry run finds each Mac image (OpenAssess, OpenStage Guide, OpenStage Package Doctor; PrismQDA, PrismStatistics, Prism Reference Manager, Prism Transcribe, Prism Survey) and matches it with its published `.sha256`. The Mac tests themselves run on GitHub's Mac runner (Actions, Mac tests). Everything below needs an Apple silicon Mac.
 
 - [ ] Open `OpenStage-Hub-<version>-mac-apple-silicon.dmg`, drag the hub to Applications and open it: no warning that it is from an unidentified developer.
-- [ ] The Desktop list shows OpenAssess, OpenStage Guide and OpenStage Package Doctor with Install; Recorder, Capture, Capture Express, PDF Remediator, Studio and Author show under Coming soon. Prism Hub: its five apps all show with Install.
+- [ ] The Desktop list shows OpenAssess, OpenStage Guide and OpenStage Package Doctor with Install; Recorder, Capture, Capture Express, PDF Remediator, Studio and Author show under Not on Mac yet (on Windows that heading reads Coming soon). VoiceOver reads the heading as Not on Mac yet. Prism Hub: its five apps all show with Install.
 - [ ] Install an app: progress, then "<version> installed". The app is in `/Applications`, opens without a warning, and Open in the hub opens it.
 - [ ] With the app open, Reinstall waits and says to close it; quitting the app lets it go on.
 - [ ] Show in Finder shows the app selected. Move to Trash asks first, puts it in the Trash, and the row offers Install again; putting it back from the Trash shows it installed.
@@ -171,3 +171,14 @@ Built by the build agent on 2026-12-06, not released yet. Checked on this PC: th
 - [ ] With `/Library/Application Support/OpenStage Hub/policy.json` made by an administrator, each setting in `docs/policy.md` does what it says.
 - [ ] Hub update: with a newer `hubMac` in the catalog, Update closes the hub, the new one opens by itself and says "The hub was updated to ...", and only one copy of the hub is in Applications.
 - [ ] Keyboard and VoiceOver: every control in reading order, Escape closes the menus and dialogs, and each button names its app.
+
+### Prism Hub first, and what the code could not settle
+
+Prism Hub goes first, because all five of its apps already have Mac releases. A signed, notarized test image (`Prism-Hub-test-<commit>-mac-apple-silicon.dmg`) comes from Actions, Mac hubs, Run workflow with the tag box empty and Prism chosen. The items above apply to it with Prism's names; these are the ones only a real Mac can answer.
+
+- [ ] Open the test image, drag Prism Hub to Applications, open it: no warning. The window shows PrismQDA, PrismStatistics, Prism Reference Manager, Prism Transcribe and Prism Survey, each with Install. (Prism's catalog with Mac entries was published on 2026-12-06.)
+- [ ] Licence screens: each suite app's disk image shows its licence and asks to agree before it opens. Install each of the five Prism apps (and Package Doctor in OpenStage Hub): none stops at the licence, none leaves a licence window or a mounted disk in the Finder's sidebar afterwards, and `hdiutil info` in Terminal lists no image left open.
+- [ ] App Management: macOS 13 and later may ask "Prism Hub would like to update or delete other applications" (System Settings, Privacy & Security, App Management) the first time the hub replaces an app that is already in Applications. Update an installed Prism app from the hub: note whether the Mac asks, what it says, and whether the update goes on after Allow. Then turn the hub off in App Management and update again: the hub must say plainly that it was not allowed, and the old app must still be there and open.
+- [ ] The same App Management check when the app was installed by dragging it from its own image (not by the hub), and when it is in `~/Applications`.
+- [ ] Hub update in place: put the test image's Prism Hub in Applications, then with a catalog whose `hubMac` names a newer image, Update. The new hub opens by itself, and the old copy is gone (not left beside it as a hidden `.Prism Hub.app.hub-old-...`).
+- [ ] Prism Hub in `~/Applications` (a standard account): installs, updates and its own update all work there, with no password asked.

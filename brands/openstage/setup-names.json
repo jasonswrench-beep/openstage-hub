@@ -1,5 +1,5 @@
 {
-  "_about": "For tests/catalog-lib.test.mjs only: setup file names each app's releases have used (as GitHub showed them on 2026-11-15; each app's Suite 1.0 release added on 2026-12-02), which its setupPattern in apps.json must match, and files that must not match. macImages: the Mac disk images each Mac app's releases have (2026-12-06), which its mac.setupPattern must match. An app not released yet has the names its installer would get from Tauri (GitHub turns a space into a dot) or from a release script.",
+  "_about": "For tests/catalog-lib.test.mjs only: setup file names each app's releases have used (as GitHub showed them on 2026-11-15; each app's Suite 1.0 release added on 2026-12-02), which its setupPattern in apps.json must match, and files that must not match. macImages: the Mac disk images each Mac app's releases have (2026-12-06), which its mac.setupPattern must match; for an app with no published Mac release yet, the name its own Mac build gives a release image (its test images, listed under notSetups, must never match). An app not released yet has the names its installer would get from Tauri (GitHub turns a space into a dot) or from a release script.",
   "setups": {
     "openstage-author": ["OpenStage-Author-1.0.1-Setup.exe", "OpenStage-Author-0.1.0-alpha.5-Setup.exe", "OpenStage-Author_0.1.0_x64-setup.exe"],
     "openstage-recorder": ["OpenStage-Recorder-1.0.0-Setup.exe", "OpenStage-Recorder-0.1.0-alpha.4-Setup.exe", "OpenStage.Recorder_0.1.0_x64-setup.exe"],
@@ -17,8 +17,13 @@
     "openassess": ["OpenAssess-1.0.2-mac-apple-silicon.dmg"],
     "openstage-guide": ["OpenStage-Guide-1.0.3-mac-apple-silicon.dmg", "OpenStage-Guide-1.0.2-mac-apple-silicon.dmg"],
     "openstage-package-doctor": ["OpenStage-Package-Doctor-1.0.1-mac-apple-silicon.dmg"],
+    "openstage-author": ["OpenStage-Author-1.1.0-mac-apple-silicon.dmg"],
+    "openstage-recorder": ["OpenStage-Recorder-1.1.0-mac-apple-silicon.dmg"],
+    "openexplainer": ["OpenStage-Capture-1.1.0-mac-apple-silicon.dmg"],
+    "openstage-capture-express": ["OpenStage-Capture-Express-1.1.0-mac-apple-silicon.dmg"],
+    "openstage-studio": ["OpenStage-Studio-1.1.0-mac-apple-silicon.dmg"],
     "pdf-remediator": ["PDF-Remediator-1.0.1-mac-apple-silicon.dmg"]
   },
   "hubImages": ["OpenStage-Hub-1.1.0-mac-apple-silicon.dmg"],
-  "notSetups": ["OpenStage-Hub-test-928914d-mac-apple-silicon.dmg", "OpenAssess-test-3f8349c-mac-apple-silicon.dmg", "OpenStage-Guide-test-3f8349c-mac-apple-silicon.dmg", "OpenStage-Package-Doctor-test-3f8349c-mac-apple-silicon.dmg", "OpenStage-Recorder-0.1.0-alpha.4-portable.zip", "OpenStage-Studio-1.0.1-Setup.exe.sig", "OpenStage-Studio-1.0.1-Setup.exe.sha256.txt", "PDF-Remediator-Setup.exe.sha256.txt", "PDF-Remediator-test-3f8349c-mac-apple-silicon.dmg", "PDF-Remediator-1.0.1-mac-apple-silicon.dmg.sha256"]
+  "notSetups": ["OpenStage-Hub-test-928914d-mac-apple-silicon.dmg", "OpenAssess-test-3f8349c-mac-apple-silicon.dmg", "OpenStage-Guide-test-3f8349c-mac-apple-silicon.dmg", "OpenStage-Package-Doctor-test-3f8349c-mac-apple-silicon.dmg", "OpenStage-Recorder-0.1.0-alpha.4-portable.zip", "OpenStage-Studio-1.0.1-Setup.exe.sig", "OpenStage-Studio-1.0.1-Setup.exe.sha256.txt", "PDF-Remediator-Setup.exe.sha256.txt", "PDF-Remediator-test-3f8349c-mac-apple-silicon.dmg", "PDF-Remediator-1.0.1-mac-apple-silicon.dmg.sha256", "OpenStage-Author-test-3f8349c-mac-apple-silicon.dmg", "OpenStage-Recorder-test-3f8349c-mac-apple-silicon.dmg", "OpenStage-Capture-test-3f8349c-mac-apple-silicon.dmg", "OpenStage-Capture-Express-test-3f8349c-mac-apple-silicon.dmg", "OpenStage-Studio-test-3f8349c-mac-apple-silicon.dmg"]
 }

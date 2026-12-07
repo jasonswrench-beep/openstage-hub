@@ -64,7 +64,7 @@ function isOffline(): boolean {
   return view.fetch.kind === "offline" || view.fetch.kind === "off" || view.keyMissing;
 }
 
-/** On a Mac, the window's fixed words for the Mac's own things: Open at login, the menu bar. Done once, when the first view arrives. */
+/** On a Mac, the window's fixed words for the Mac's own things: Open at login, the menu bar, Not on Mac yet. Done once, when the first view arrives. */
 function useOsWords(os: View["os"]) {
   if (document.documentElement.dataset.os) return;
   document.documentElement.dataset.os = os;
@@ -77,6 +77,8 @@ function useOsWords(os: View["os"]) {
     ["first-run-title", "Open the hub when you log in?"],
     ["first-run-text", "The hub can wait in the menu bar and check for new versions once a day. It is off unless you turn it on, and you can change it later in Settings."],
     ["first-run-yes", "Open at login"],
+    // An app with no Mac release yet (and one not released anywhere yet) is listed here, not with the apps.
+    ["soon-heading", "Not on Mac yet"],
   ];
   for (const [id, text] of words) $(id).textContent = text;
 }
