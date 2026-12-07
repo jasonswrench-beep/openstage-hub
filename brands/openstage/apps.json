@@ -104,7 +104,8 @@
       "programFile": "PDF Remediator.exe",
       "quietSwitch": ["/S"],
       "expectedSigner": "Jason Wrench",
-      "setupPattern": "^PDF-Remediator.*Setup\\.exe$"
+      "setupPattern": "^PDF-Remediator.*Setup\\.exe$",
+      "mac": { "bundleId": "org.openstage.pdf-remediator", "appName": "PDF Remediator.app", "setupPattern": "^PDF-Remediator-[0-9].*-mac-apple-silicon\\.dmg$" }
     },
     {
       "id": "openstage-studio",
