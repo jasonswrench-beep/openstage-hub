@@ -103,6 +103,23 @@ jobs:
             fi
           done
 
+      # A signed test image is a real, installable hub. It gets a version below any release (0.9.<run number>), so a Mac that has one is
+      # offered the real release as an update. Only this run's copy changes; nothing is committed.
+      - name: Give a test image a version below any release
+        if: env.SIGN == 'yes' && env.TAG == ''
+        run: |
+          v="0.9.$GITHUB_RUN_NUMBER"
+          V="$v" node -e '
+            const fs = require("fs");
+            const v = process.env.V;
+            const sub = (f, re) => { const s = fs.readFileSync(f, "utf8"); if (!re.test(s)) throw new Error(f); fs.writeFileSync(f, s.replace(re, `$1${v}$2`)); };
+            sub("package.json", /^(\{[^{]*?"version": ")[^"]*(")/);
+            sub("src-tauri/tauri.base.json", /^(\{[^{]*?"version": ")[^"]*(")/);
+            sub("src-tauri/Cargo.toml", /^(\[package\][\s\S]*?\nversion = ")[^"]*(")/);
+            sub("src-tauri/Cargo.lock", /(\nname = "suite-hub"\r?\nversion = ")[^"]*(")/);
+          '
+          echo "Test image version: $v (a release says its tag's version)" >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
