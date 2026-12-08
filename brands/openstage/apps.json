@@ -163,8 +163,9 @@
       "quietSwitch": ["/P"],
       "expectedSigner": "Jason Wrench",
       "setupPattern": "^OpenStage[-. _]Narrate.*[Ss]etup\\.exe$",
+      "mac": { "bundleId": "com.openstageauthor.narrate", "appName": "OpenStage Narrate.app", "setupPattern": "^OpenStage-Narrate-[0-9].*-mac-apple-silicon\\.dmg$" },
       "listedBeforeRelease": true,
-      "_listedBeforeRelease": "Added 2026-12-06 and listed under Desktop as a release (Jason's choice), as for OpenStage Studio: its row reads No release yet until its public repository has a published, signed release, then Install appears with no change here. Program file, name and icon are from Narrate's own tauri.conf.json (NSIS, current user). Windows only for now, so a Mac hub shows it under Coming soon."
+      "_listedBeforeRelease": "Added 2026-12-06 and listed under Desktop as a release (Jason's choice), as for OpenStage Studio: its row reads No release yet until its public repository has a published, signed release, then Install appears with no change here. Program file, name and icon are from Narrate's own tauri.conf.json (NSIS, current user). The Mac version (Apple silicon) comes from 0.0.4 on: bundle identifier and app name from Narrate's tauri.conf.json, the disk image named OpenStage-Narrate-<version>-mac-apple-silicon.dmg by its macOS workflow (2026-12-07)."
     }
   ],
   "web": [
