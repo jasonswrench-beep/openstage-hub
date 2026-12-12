@@ -82,6 +82,21 @@
       "expectedSigner": "Jason Wrench",
       "setupPattern": "^Prism[-. _]Survey_.*_x64-setup\\.exe$",
       "mac": { "bundleId": "io.github.jasonswrench-beep.prismsurvey", "appName": "Prism Survey.app", "setupPattern": "^Prism-Survey-[0-9].*-mac-apple-silicon\\.dmg$" }
+    },
+    {
+      "id": "prism-codebook",
+      "name": "Prism Codebook",
+      "mark": { "letters": "cb", "color": "#6555C4", "icon": "icons/prism-codebook.svg" },
+      "description": "Clean, document and score quantitative data, wave after wave",
+      "repository": "jasonswrench-beep/Prism-Codebook",
+      "installedAs": "Prism Codebook",
+      "programFile": "prismcodebook-app.exe",
+      "quietSwitch": ["/P"],
+      "expectedSigner": "Jason Wrench",
+      "setupPattern": "^Prism-Codebook-.*-windows-x64-setup\\.exe$",
+      "mac": { "bundleId": "io.github.jasonswrench-beep.prismcodebook", "appName": "Prism Codebook.app", "setupPattern": "^Prism-Codebook-[0-9].*-mac-apple-silicon\\.dmg$" },
+      "listedBeforeRelease": true,
+      "_listedBeforeRelease": "Added 2026-12-11. A Desktop row reading No release yet until the repository is public and v0.1.0 is published; from then on Install appears with no change here."
     }
   ],
   "web": [],

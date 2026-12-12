@@ -5,15 +5,17 @@
     "prismstatistics": ["PrismStatistics_1.0.0_x64-setup.exe", "PrismStatistics_0.1.0_x64-setup.exe"],
     "prism-reference-manager": ["Prism-Reference-Manager-1.0.0-setup.exe", "Prism-Reference-Manager-0.1.2-setup.exe", "Prism-Reference-Manager-0.1.0-setup.exe"],
     "prism-transcribe": ["Prism-Transcribe_1.0.0_x64-setup.exe", "Prism-Transcribe_0.1.0-alpha.1_x64-setup.exe"],
-    "prismsurvey": ["Prism.Survey_1.0.0_x64-setup.exe", "Prism.Survey_0.1.0_x64-setup.exe", "Prism Survey_0.1.0_x64-setup.exe"]
+    "prismsurvey": ["Prism.Survey_1.0.0_x64-setup.exe", "Prism.Survey_0.1.0_x64-setup.exe", "Prism Survey_0.1.0_x64-setup.exe"],
+    "prism-codebook": ["Prism-Codebook-0.1.0-windows-x64-setup.exe"]
   },
   "macImages": {
     "prismqda": ["PrismQDA-1.0.1-mac-apple-silicon.dmg"],
     "prismstatistics": ["PrismStatistics-1.0.1-mac-apple-silicon.dmg"],
     "prism-reference-manager": ["Prism-Reference-Manager-1.0.1-mac-apple-silicon.dmg"],
     "prism-transcribe": ["Prism-Transcribe-1.0.1-mac-apple-silicon.dmg"],
-    "prismsurvey": ["Prism-Survey-1.0.1-mac-apple-silicon.dmg"]
+    "prismsurvey": ["Prism-Survey-1.0.1-mac-apple-silicon.dmg"],
+    "prism-codebook": ["Prism-Codebook-0.1.0-mac-apple-silicon.dmg"]
   },
   "hubImages": ["Prism-Hub-1.1.0-mac-apple-silicon.dmg"],
-  "notSetups": ["Prism-Hub-test-928914d-mac-apple-silicon.dmg", "PrismQDA-test-3f8349c-mac-apple-silicon.dmg", "PrismStatistics-test-3f8349c-mac-apple-silicon.dmg", "Prism-Reference-Manager-test-3f8349c-mac-apple-silicon.dmg", "Prism-Transcribe-test-3f8349c-mac-apple-silicon.dmg", "Prism-Survey-test-3f8349c-mac-apple-silicon.dmg", "PrismQDA_0.1.0-beta.1_portable.zip", "Prism-Reference-Manager-0.1.2-portable.zip", "Prism-Reference-Manager-0.1.2-browser-capture.zip", "Prism-Transcribe_0.1.0-alpha.1_x64-setup.exe.sha256.txt", "Prism.Survey_0.1.0_x64-setup.exe.sha256.txt", "PrismQDA_1.0.0_portable.zip", "Prism-Reference-Manager-1.0.0-portable.zip", "Prism-Reference-Manager-1.0.0-browser-capture.zip", "Prism-Reference-Manager-1.0.0-setup.exe.sig", "SHA256SUMS-1.0.0.txt", "latest.json", "previous.json"]
+  "notSetups": ["Prism-Hub-test-928914d-mac-apple-silicon.dmg", "PrismQDA-test-3f8349c-mac-apple-silicon.dmg", "PrismStatistics-test-3f8349c-mac-apple-silicon.dmg", "Prism-Reference-Manager-test-3f8349c-mac-apple-silicon.dmg", "Prism-Transcribe-test-3f8349c-mac-apple-silicon.dmg", "Prism-Survey-test-3f8349c-mac-apple-silicon.dmg", "PrismQDA_0.1.0-beta.1_portable.zip", "Prism-Reference-Manager-0.1.2-portable.zip", "Prism-Reference-Manager-0.1.2-browser-capture.zip", "Prism-Transcribe_0.1.0-alpha.1_x64-setup.exe.sha256.txt", "Prism.Survey_0.1.0_x64-setup.exe.sha256.txt", "PrismQDA_1.0.0_portable.zip", "Prism-Reference-Manager-1.0.0-portable.zip", "Prism-Reference-Manager-1.0.0-browser-capture.zip", "Prism-Reference-Manager-1.0.0-setup.exe.sig", "SHA256SUMS-1.0.0.txt", "Prism-Codebook-0.1.0-windows-x64-setup.exe.sha256", "Prism-Codebook-0.1.0-mac-apple-silicon.dmg.sha256", "latest.json", "previous.json"]
 }
