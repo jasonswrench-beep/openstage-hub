@@ -178,8 +178,10 @@
       "quietSwitch": ["/P"],
       "expectedSigner": "Jason Wrench",
       "setupPattern": "^OpenStage[-. _]Grade_.*_x64-setup\\.exe$",
+      "mac": { "bundleId": "org.openstage.grade", "appName": "OpenStage Grade.app", "setupPattern": "^OpenStage-Grade-[0-9].*-mac-apple-silicon\\.dmg$" },
+      "_mac": "Added 2026-12-13. Bundle identifier and app name from Grade's tauri.conf.json. Its Mac build names the image OpenStage.Grade_<version>_aarch64.dmg; for 0.2.0 a copy named OpenStage-Grade-0.2.0-mac-apple-silicon.dmg, with its .sha256, was attached to the release. A release without such a copy has no Mac version in the hub.",
       "comingSoonUntilReleased": true,
-      "_comingSoonUntilReleased": "Added 2026-12-11. Listed under Coming soon until its repository is public and has a published release, then a Desktop row like the others. Program file and name from Grade's tauri.conf.json (NSIS, current user). No mac entry yet: its Mac image is not attached to releases; add one when it is."
+      "_comingSoonUntilReleased": "Added 2026-12-11. Listed under Coming soon until its repository is public and has a published release, then a Desktop row like the others (released as 0.2.0 on 2026-12-13). Program file and name from Grade's tauri.conf.json (NSIS, current user)."
     }
   ],
   "web": [
