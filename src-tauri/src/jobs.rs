@@ -188,15 +188,17 @@ fn run_and_wait(program: &Path, args: &[String], held: File) -> Result<i32, Stri
     Ok(child.wait().ok().and_then(|s| s.code()).unwrap_or(-1))
 }
 
-/// The switches an app's installer is run with: the catalog's, and over an installed app also /UPDATE for the installers that take /P (Tauri's,
-/// which the apps' own Check for updates runs the same way). Without it, such an installer that finds the same version number in Windows (a
-/// Reinstall, or alpha 4 to alpha 5, both 0.1.0 there) runs the old uninstaller first, as if the person were removing the app: its shortcuts and
-/// start-up entry go, and an app that clears its settings when it is uninstalled clears them. A first install is not told so, because an update
-/// makes no shortcuts. Other installers (/S, /SILENT) look after this themselves.
-fn install_switches(quiet_switch: &[String], installed: bool) -> Vec<String> {
+/// The switches an app's installer is run with: the catalog's, and over an app Windows lists as installed also /UPDATE for the installers that
+/// take /P (Tauri's, which the apps' own Check for updates runs the same way). Without it, such an installer that finds the same version number in
+/// Windows (a Reinstall, or alpha 4 to alpha 5, both 0.1.0 there) runs the old uninstaller first, as if the person were removing the app: its
+/// shortcuts and start-up entry go, and an app that clears its settings when it is uninstalled clears them. A first install is not told so,
+/// because an update makes no shortcuts. Nor is an app found only in its folder, which Windows does not list: its installer finds no uninstaller
+/// to run, and as an update it would leave the app without shortcuts (Prism Codebook 0.1.1, 2026-12-12). Other installers (/S, /SILENT) look
+/// after this themselves.
+fn install_switches(quiet_switch: &[String], listed: bool) -> Vec<String> {
     let has = |s: &str| quiet_switch.iter().any(|q| q.eq_ignore_ascii_case(s));
     let mut switches = quiet_switch.to_vec();
-    if installed && has("/P") && !has("/UPDATE") {
+    if listed && has("/P") && !has("/UPDATE") {
         switches.push("/UPDATE".into());
     }
     switches
@@ -212,7 +214,7 @@ pub fn install(hub: &Hub, app: &App, release: &Release, cancel: &AtomicBool, rep
         };
         report(event(&app.id, "installing", "Installing"));
         // Looked at now, not before the wait: the app may have been removed meanwhile.
-        let mut switches = install_switches(&app.quiet_switch, is_installed(app));
+        let mut switches = install_switches(&app.quiet_switch, is_listed(app));
         switches.extend(unlisted_folder_switch(app, &app.quiet_switch));
         let code = run_and_wait(&file, &switches, held)?;
         if code != 0 {
@@ -264,13 +266,11 @@ fn dir_switch(folder: &Path) -> Option<String> {
     (folder.is_absolute() && !text.contains('"')).then(|| format!("/D={}", text.trim_end_matches('\\')))
 }
 
-/// Whether an app is installed now: listed by Windows or in its usual folder, or for an add-on, with its version file in place.
-fn is_installed(app: &App) -> bool {
-    match app.add_on {
-        None => system::find_app(&system::installed_apps(), &app.installed_as, &app.program_file).is_some(),
-        Some(_) => hub::add_on_version(app).is_some(),
-    }
+/// Whether Windows lists an app as installed now (an add-on is never listed). An app found only in its usual folder is not.
+fn is_listed(app: &App) -> bool {
+    app.add_on.is_none() && system::find_installed(&system::installed_apps(), &app.installed_as).is_some()
 }
+
 
 /// Other downloads (a portable copy or an add-on): downloaded, its SHA-256 checked, and put in the person's Downloads folder, shown in File
 /// Explorer. Nothing is run.
@@ -446,7 +446,7 @@ mod tests {
     fn an_installed_app_is_updated_and_a_new_one_is_installed() {
         let s = |list: &[&str]| list.iter().map(|x| x.to_string()).collect::<Vec<_>>();
         assert_eq!(install_switches(&s(&["/P"]), true), ["/P", "/UPDATE"], "its settings, shortcuts and start-up entry are kept");
-        assert_eq!(install_switches(&s(&["/P"]), false), ["/P"], "a first install makes its shortcuts");
+        assert_eq!(install_switches(&s(&["/P"]), false), ["/P"], "a first install, or an app Windows does not list, gets its shortcuts");
         assert_eq!(install_switches(&s(&["/P", "/UPDATE"]), true), ["/P", "/UPDATE"], "once");
         // The other installers are left as the catalog has them.
         for other in [s(&["/S"]), s(&["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER"])] {
