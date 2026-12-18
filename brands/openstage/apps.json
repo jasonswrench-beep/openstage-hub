@@ -23,6 +23,19 @@
       "mac": { "bundleId": "com.openstageauthor.editor", "appName": "OpenStage Author.app", "setupPattern": "^OpenStage-Author-[0-9].*-mac-apple-silicon\\.dmg$" }
     },
     {
+      "id": "openstage-avatar",
+      "name": "OpenStage Avatar",
+      "mark": { "letters": "av", "color": "#0B7285", "icon": "icons/openstage-avatar.png" },
+      "description": "Talking presenter videos from a script",
+      "repository": "jasonswrench-beep/openstage-avatar",
+      "installedAs": "OpenStage Avatar",
+      "programFile": "OpenStage Avatar.exe",
+      "quietSwitch": ["/S"],
+      "expectedSigner": "Jason Wrench",
+      "setupPattern": "^OpenStage-Avatar-[0-9].*-Setup\\.exe$",
+      "_installer": "Added 2026-12-18, from Avatar 1.0.1 (Windows only). Its own NSIS installer (avatar79.nsi), for one account with no administrator rights: folder %LOCALAPPDATA%\\OpenStage Avatar, DisplayName OpenStage Avatar, uninstall.exe with /S. It refuses to update while Avatar runs. Trial builds (OpenStage-Avatar-Trial-...-unsigned-setup.exe) must never match."
+    },
+    {
       "id": "openstage-recorder",
       "name": "OpenStage Recorder",
       "mark": { "letters": "re", "color": "#B42318", "icon": "icons/openstage-recorder.png" },
