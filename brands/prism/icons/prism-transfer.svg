@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc" fill="none">
+  <title id="title">Prism Transfer</title>
+  <desc id="desc">Rainbow arrows link a sheet of data cells and a document with three lines of text, representing conversion between research file formats.</desc>
+  <defs>
+    <linearGradient id="data" gradientUnits="userSpaceOnUse" x1="142" y1="514" x2="366" y2="116">
+      <stop stop-color="#7B20FF"/>
+      <stop offset=".27" stop-color="#383AFF"/>
+      <stop offset=".6" stop-color="#087EFF"/>
+      <stop offset="1" stop-color="#00E2EB"/>
+    </linearGradient>
+    <linearGradient id="text" gradientUnits="userSpaceOnUse" x1="620" y1="935" x2="844" y2="522">
+      <stop stop-color="#FA0878"/>
+      <stop offset=".28" stop-color="#FF2042"/>
+      <stop offset=".48" stop-color="#FF4921"/>
+      <stop offset=".74" stop-color="#FF8C00"/>
+      <stop offset="1" stop-color="#FFDB00"/>
+    </linearGradient>
+    <linearGradient id="forward" gradientUnits="userSpaceOnUse" x1="556" y1="154" x2="791" y2="393">
+      <stop stop-color="#00E1DE"/>
+      <stop offset=".28" stop-color="#00D79A"/>
+      <stop offset=".54" stop-color="#12C727"/>
+      <stop offset=".79" stop-color="#84E600"/>
+      <stop offset="1" stop-color="#F8E900"/>
+    </linearGradient>
+    <linearGradient id="reverse" gradientUnits="userSpaceOnUse" x1="468" y1="870" x2="233" y2="631">
+      <stop stop-color="#F9099A"/>
+      <stop offset=".32" stop-color="#E400DE"/>
+      <stop offset=".65" stop-color="#AA23F9"/>
+      <stop offset="1" stop-color="#532EFF"/>
+    </linearGradient>
+    <linearGradient id="cell-a" x2="1" y2="1">
+      <stop stop-color="#18D7FF"/><stop offset="1" stop-color="#087EFF"/>
+    </linearGradient>
+    <linearGradient id="cell-b" x2="1" y2="1">
+      <stop stop-color="#00EEE4"/><stop offset="1" stop-color="#00C990"/>
+    </linearGradient>
+    <linearGradient id="cell-c" x2="1" y2="1">
+      <stop stop-color="#AA5BFF"/><stop offset="1" stop-color="#6D26F8"/>
+    </linearGradient>
+    <linearGradient id="cell-d" x2="1" y2="1">
+      <stop stop-color="#86F100"/><stop offset="1" stop-color="#18C905"/>
+    </linearGradient>
+    <linearGradient id="line-a" gradientUnits="userSpaceOnUse" x1="648" y1="696" x2="852" y2="696">
+      <stop stop-color="#FFD400"/><stop offset="1" stop-color="#FF7900"/>
+    </linearGradient>
+    <linearGradient id="line-b" gradientUnits="userSpaceOnUse" x1="648" y1="776" x2="852" y2="776">
+      <stop stop-color="#FF8410"/><stop offset="1" stop-color="#FF2336"/>
+    </linearGradient>
+    <linearGradient id="line-c" gradientUnits="userSpaceOnUse" x1="648" y1="856" x2="790" y2="856">
+      <stop stop-color="#FF2C2A"/><stop offset="1" stop-color="#FF258B"/>
+    </linearGradient>
+  </defs>
+  <rect id="charcoal" x="32" y="32" width="960" height="960" rx="216.96" fill="#20232A" stroke="#8E9BB0" stroke-opacity=".86" stroke-width="4.033613445378151"/>
+  <g transform="translate(512 512) scale(0.7981651376146789) translate(-512 -512)" id="transfer" stroke-linecap="round" stroke-linejoin="round">
+    <g id="data-sheet">
+      <path d="M156 100H322Q332 100 340 108L440 208Q448 216 448 226V468A56 56 0 0 1 392 524H156A56 56 0 0 1 100 468V156A56 56 0 0 1 156 100Z M332 106V192Q332 216 356 216H442" stroke="url(#data)" stroke-width="48"/>
+      <rect x="172" y="266" width="86" height="86" rx="21" fill="url(#cell-a)"/>
+      <rect x="290" y="266" width="86" height="86" rx="21" fill="url(#cell-b)"/>
+      <rect x="172" y="384" width="86" height="86" rx="21" fill="url(#cell-c)"/>
+      <rect x="290" y="384" width="86" height="86" rx="21" fill="url(#cell-d)"/>
+    </g>
+    <g id="text-sheet">
+      <path d="M632 500H798Q808 500 816 508L916 608Q924 616 924 626V868A56 56 0 0 1 868 924H632A56 56 0 0 1 576 868V556A56 56 0 0 1 632 500Z M808 506V592Q808 616 832 616H918" stroke="url(#text)" stroke-width="48"/>
+      <path d="M668 696H832" stroke="url(#line-a)" stroke-width="40"/>
+      <path d="M668 776H832" stroke="url(#line-b)" stroke-width="40"/>
+      <path d="M668 856H770" stroke="url(#line-c)" stroke-width="40"/>
+    </g>
+    <g id="arrows" stroke-width="56">
+      <path d="M568 154H692A94 94 0 0 1 786 248V380 M704 298L786 380L868 298" stroke="url(#forward)"/>
+      <path d="M456 870H332A94 94 0 0 1 238 776V644 M320 726L238 644L156 726" stroke="url(#reverse)"/>
+    </g>
+  </g>
+</svg>

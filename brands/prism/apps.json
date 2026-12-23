@@ -97,6 +97,19 @@
       "mac": { "bundleId": "io.github.jasonswrench-beep.prismcodebook", "appName": "Prism Codebook.app", "setupPattern": "^Prism-Codebook-[0-9].*-mac-apple-silicon\\.dmg$" },
       "listedBeforeRelease": true,
       "_listedBeforeRelease": "Added 2026-12-11. A Desktop row reading No release yet until the repository is public and v0.1.0 is published; from then on Install appears with no change here."
+    },
+    {
+      "id": "prism-transfer",
+      "name": "Prism Transfer",
+      "mark": { "letters": "tf", "color": "#383AFF", "icon": "icons/prism-transfer.svg" },
+      "description": "Move research data from one file format to another",
+      "repository": "jasonswrench-beep/prism_transfer",
+      "installedAs": "Prism Transfer",
+      "programFile": "prismtransfer-app.exe",
+      "quietSwitch": ["/P"],
+      "expectedSigner": "Jason Wrench",
+      "setupPattern": "^Prism-Transfer-.*-windows-x64-setup\\.exe$",
+      "mac": { "bundleId": "io.github.jasonswrench-beep.prismtransfer", "appName": "Prism Transfer.app", "setupPattern": "^Prism-Transfer-[0-9].*-mac-apple-silicon\\.dmg$" }
     }
   ],
   "web": [],
