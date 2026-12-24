@@ -36,6 +36,21 @@
       "_installer": "Added 2026-12-18, from Avatar 1.0.1 (Windows only). Its own NSIS installer (avatar79.nsi), for one account with no administrator rights: folder %LOCALAPPDATA%\\OpenStage Avatar, DisplayName OpenStage Avatar, uninstall.exe with /S. It refuses to update while Avatar runs. Trial builds (OpenStage-Avatar-Trial-...-unsigned-setup.exe) must never match."
     },
     {
+      "id": "openstage-explainer",
+      "name": "OpenStage Explainer",
+      "mark": { "letters": "xp", "color": "#102037", "icon": "icons/openstage-explainer.png" },
+      "description": "Illustrated, narrated lessons from a script or a recording",
+      "repository": "jasonswrench-beep/OpenStage-Explainer",
+      "installedAs": "OpenStage Explainer",
+      "programFile": "openstage-explainer.exe",
+      "quietSwitch": ["/P"],
+      "expectedSigner": "Jason Wrench",
+      "setupPattern": "^OpenStage-Explainer-[0-9]+\\.[0-9]+\\.[0-9]+(-(alpha|beta|preview|rc)\\.[0-9]+)?-Setup\\.exe$",
+      "mac": { "bundleId": "com.openstageauthor.explainer", "appName": "OpenStage Explainer.app", "setupPattern": "^OpenStage-Explainer-[0-9].*-mac-apple-silicon\\.dmg$" },
+      "comingSoonUntilReleased": true,
+      "_comingSoonUntilReleased": "Added 2026-12-23, for 1.0.0. Listed under Coming soon until its repository is public and has a published release, then a Desktop row like the others. Not the same app as OpenStage Capture, whose repository and Windows name are OpenExplainer. Program file and name from Explainer's tauri.conf.json (NSIS, current user); the Mac bundle identifier from tauri.macos.conf.json. Unsigned builds (OpenStage-Explainer-...-unsigned-Setup.exe) must never match."
+    },
+    {
       "id": "openstage-recorder",
       "name": "OpenStage Recorder",
       "mark": { "letters": "re", "color": "#B42318", "icon": "icons/openstage-recorder.png" },
