@@ -110,6 +110,20 @@
       "expectedSigner": "Jason Wrench",
       "setupPattern": "^Prism-Transfer-.*-windows-x64-setup\\.exe$",
       "mac": { "bundleId": "io.github.jasonswrench-beep.prismtransfer", "appName": "Prism Transfer.app", "setupPattern": "^Prism-Transfer-[0-9].*-mac-apple-silicon\\.dmg$" }
+    },
+    {
+      "id": "prism-power",
+      "name": "Prism Power",
+      "mark": { "letters": "pw", "color": "#6555C4", "icon": "icons/prism-power.svg" },
+      "description": "Plan sample size and estimate statistical power",
+      "repository": "jasonswrench-beep/Prism-Power",
+      "installedAs": "Prism Power",
+      "programFile": "prism-power-app.exe",
+      "quietSwitch": ["/P"],
+      "expectedSigner": "Jason Wrench",
+      "setupPattern": "^Prism-Power-.*-windows-x64-setup\\.exe$",
+      "listedBeforeRelease": true,
+      "_listedBeforeRelease": "Added 2026-12-26. A Desktop row reading No release yet until the repository is public and v0.1.0 is published; from then on Install appears with no change here."
     }
   ],
   "web": [],
