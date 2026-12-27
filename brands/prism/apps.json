@@ -137,6 +137,18 @@
       "expectedSigner": "Jason Wrench",
       "setupPattern": "^Prism[-. _]Meta_.*_x64-setup\\.exe$",
       "mac": { "bundleId": "io.github.jasonswrench-beep.prismmeta", "appName": "Prism Meta.app", "setupPattern": "^Prism-Meta-[0-9].*-mac-apple-silicon\\.dmg$" }
+    },
+    {
+      "id": "prism-sem",
+      "name": "Prism SEM",
+      "mark": { "letters": "se", "color": "#6555C4", "icon": "icons/prism-sem.svg" },
+      "description": "Draw and test structural equation models",
+      "repository": "jasonswrench-beep/Prism_SEM",
+      "installedAs": "Prism SEM",
+      "programFile": "prism-sem.exe",
+      "quietSwitch": ["/P"],
+      "expectedSigner": "Jason Wrench",
+      "setupPattern": "^Prism-SEM-.*-windows-x64-setup\\.exe$"
     }
   ],
   "web": [],
