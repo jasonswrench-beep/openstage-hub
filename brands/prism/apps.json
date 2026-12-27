@@ -124,6 +124,19 @@
       "setupPattern": "^Prism-Power-.*-windows-x64-setup\\.exe$",
       "listedBeforeRelease": true,
       "_listedBeforeRelease": "Added 2026-12-26. A Desktop row reading No release yet until the repository is public and v0.1.0 is published; from then on Install appears with no change here."
+    },
+    {
+      "id": "prism-meta",
+      "name": "Prism Meta",
+      "mark": { "letters": "mt", "color": "#6555C4", "icon": "icons/prism-meta.svg" },
+      "description": "Combine the results of many studies in a meta-analysis",
+      "repository": "jasonswrench-beep/Prism_Meta",
+      "installedAs": "Prism Meta",
+      "programFile": "prism-meta.exe",
+      "quietSwitch": ["/P"],
+      "expectedSigner": "Jason Wrench",
+      "setupPattern": "^Prism[-. _]Meta_.*_x64-setup\\.exe$",
+      "mac": { "bundleId": "io.github.jasonswrench-beep.prismmeta", "appName": "Prism Meta.app", "setupPattern": "^Prism-Meta-[0-9].*-mac-apple-silicon\\.dmg$" }
     }
   ],
   "web": [],
