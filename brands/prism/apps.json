@@ -149,6 +149,19 @@
       "quietSwitch": ["/P"],
       "expectedSigner": "Jason Wrench",
       "setupPattern": "^Prism-SEM-.*-windows-x64-setup\\.exe$"
+    },
+    {
+      "id": "prism-reliability",
+      "name": "Prism Reliability",
+      "mark": { "letters": "re", "color": "#6555C4", "icon": "icons/prism-reliability.svg" },
+      "description": "Measure how well coders or raters agree",
+      "repository": "jasonswrench-beep/Prism_Reliability",
+      "installedAs": "Prism Reliability",
+      "programFile": "prism-reliability-app.exe",
+      "quietSwitch": ["/P"],
+      "expectedSigner": "Jason Wrench",
+      "setupPattern": "^Prism-Reliability-.*-windows-x64-setup\\.exe$",
+      "mac": { "bundleId": "io.github.jasonswrench-beep.prismreliability", "appName": "Prism Reliability.app", "setupPattern": "^Prism-Reliability-[0-9].*-mac-apple-silicon\\.dmg$" }
     }
   ],
   "web": [],
