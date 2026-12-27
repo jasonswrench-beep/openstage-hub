@@ -51,6 +51,20 @@
       "_comingSoonUntilReleased": "Added 2026-12-23, for 1.0.0. Listed under Coming soon until its repository is public and has a published release, then a Desktop row like the others. Not the same app as OpenStage Capture, whose repository and Windows name are OpenExplainer. Program file and name from Explainer's tauri.conf.json (NSIS, current user); the Mac bundle identifier from tauri.macos.conf.json. Unsigned builds (OpenStage-Explainer-...-unsigned-Setup.exe) must never match."
     },
     {
+      "id": "openstage-track",
+      "name": "OpenStage Track",
+      "mark": { "letters": "tr", "color": "#102037", "icon": "icons/openstage-track.png" },
+      "description": "Tests a course package the way an LMS would",
+      "repository": "jasonswrench-beep/openstage_track",
+      "installedAs": "OpenStage Track",
+      "programFile": "openstage-track.exe",
+      "quietSwitch": ["/P"],
+      "expectedSigner": "Jason Wrench",
+      "setupPattern": "^OpenStage[-. ]Track_[0-9]+\\.[0-9]+\\.[0-9]+_x64-setup\\.exe$",
+      "comingSoonUntilReleased": true,
+      "_comingSoonUntilReleased": "Added 2026-12-27, for 0.1.0 (Windows only). Listed under Coming soon until it has a published release, then a Desktop row like the others. Program file and name from Track's tauri.conf.json (NSIS, current user). openstage-track-cli.exe is installed beside it and is not listed."
+    },
+    {
       "id": "openstage-recorder",
       "name": "OpenStage Recorder",
       "mark": { "letters": "re", "color": "#B42318", "icon": "icons/openstage-recorder.png" },
