@@ -148,7 +148,8 @@
       "programFile": "prism-sem.exe",
       "quietSwitch": ["/P"],
       "expectedSigner": "Jason Wrench",
-      "setupPattern": "^Prism-SEM-.*-windows-x64-setup\\.exe$"
+      "setupPattern": "^Prism-SEM-.*-windows-x64-setup\\.exe$",
+      "mac": { "bundleId": "io.github.jasonswrench-beep.prismsem", "appName": "Prism SEM.app", "setupPattern": "^Prism-SEM-[0-9].*-mac-apple-silicon\\.dmg$" }
     },
     {
       "id": "prism-reliability",
